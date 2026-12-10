@@ -23,11 +23,11 @@
     "verify": "pnpm fmt:check && pnpm lint && pnpm build && pnpm test"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
-    "oxlint": "^1.94.0",
+    "oxlint": "^1.96.0",
     "postject": "1.0.0-alpha.6",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2"
   }
 }
