@@ -102,6 +102,8 @@ jobs:
               bash packaging/linux.sh "${TARGET%-gnu}" npm
               CARGO_TARGET_DIR="$PWD/target/glibc-2.28" cargo xtask npm --glibc-prebuilt ;;
             linux-*-musl)
+              # Keep the artifact directory writable by the Actions runner after the container exits.
+              mkdir -p dist-bin/npm
               docker build --build-arg NODE=24 -t komnet-musl:24 - <packaging/npm-musl.Dockerfile
               docker run --rm -v "$PWD:/work" komnet-musl:24 cargo xtask npm --platform-only ;;
             darwin-*) cargo xtask npm --platform-only ;;

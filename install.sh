@@ -146,7 +146,7 @@ if [ -n "$resolved" ] && [ "$reported" != "${resolved#v}" ]; then
   die "expected $resolved, got $reported"
 fi
 dest="$INSTALL_DIR/komnet"
-[ ! -d "$dest" ] && [ ! -d "$dest.previous" ] || die "destination is a directory"
+if [ -d "$dest" ] || [ -d "$dest.previous" ]; then die "destination is a directory"; fi
 if [ -f "$dest" ] && ! cmp -s "$dest" "$stage/komnet"; then
   cp -p "$dest" "$stage/previous"
   mv -f "$stage/previous" "$dest.previous"
