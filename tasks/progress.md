@@ -23,8 +23,8 @@ clone, formatting, lint, build and all 451 tests in 89 suites passed in the refe
 (102079 ms for node:test, no skips). From this checkout run
 `cargo run --locked -p komnet-compat -- legacy /path/to/log` to check the suite and case
 names. That check passed. Run `cargo test --locked --workspace --all-features` with output
-captured, then `cargo run --locked -p komnet-compat -- ledger /path/to/log --partial`
-during development. Omit `--partial` for cutover. A passing test name is necessary and
+captured, then `cargo run --locked -p komnet-compat -- ledger /path/to/log`.
+All 451 mappings are mandatory. A passing test name is necessary and
 the reviewer must also check that the assertions exercise the old behavior.
 
 ## In progress
@@ -138,3 +138,14 @@ recovery, interruption after seven npm writes, conflict rejection, MCP readback 
 the next automatic patch. Independent review identified and verified repairs for
 draft visibility, predecessor checks, preflight integrity and pre-draft tag recovery.
 Hosted checks, cutover and publication remain pending.
+
+## Rust-only cutover
+
+The [last dual comparison](https://github.com/Komdosh/komnet/actions/runs/49502988497)
+uses the unchanged reference on the same base. The candidate removes all 107 TypeScript
+sources and tests, six JavaScript scripts, root workspace tooling and temporary partial
+verification mode. Every native job now requires all 451 test selectors and checks the Git
+index. All 40 release tooling tests passed, including a planted, tracked legacy script.
+ShellCheck and actionlint passed against the activated workflows. The local Rust-only
+2.1.0 rehearsal passed 451/451 on arm64 macOS and produced a single executable archive.
+Publication remains on hold pending full comparison, independent review and hosted checks.

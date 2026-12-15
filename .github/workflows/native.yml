@@ -9,9 +9,6 @@ on:
       bundle:
         type: boolean
         default: false
-      partial:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -76,14 +73,11 @@ jobs:
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
-          PARTIAL: ${{ inputs.partial }}
           MACOSX_DEPLOYMENT_TARGET: "13.5"
           KOMNET_REFERENCE: ${{ runner.temp }}/komnet-v2.0.0-${{ matrix.target }}.tar.gz
         run: |
           set -euo pipefail
-          set -- "$TARGET"
-          if [ "$PARTIAL" = true ]; then set -- "$TARGET" --partial; fi
-          bash packaging/native.sh "$@" 2>&1 | tee "$RUNNER_TEMP/native.log"
+          bash packaging/native.sh "$TARGET" 2>&1 | tee "$RUNNER_TEMP/native.log"
       - name: Exercise the service manager in a disposable runner account
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}

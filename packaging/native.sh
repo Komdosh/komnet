@@ -1,8 +1,8 @@
 #!/bin/bash
 # Keep the entire native toolchain independent of npm on hosts with Node preinstalled.
 set -euo pipefail
+[[ $# == 1 ]] || exit 2
 target=$1
-shift
 tools=$(mktemp -d)
 trap 'rm -rf "$tools"' EXIT
 selected=()
@@ -29,7 +29,7 @@ for command in node nodejs npm pnpm tsc; do
 done
 rustc -vV
 git --version
-cargo xtask verify-native "$@"
+cargo xtask verify-native
 case "$target" in
   darwin-*) cargo xtask package "$target" ;;
   linux-*) bash packaging/linux.sh "$target" ;;

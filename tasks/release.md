@@ -2,17 +2,16 @@
 
 [Plan](plan.md) · [Checklist](todo.md) · [Compatibility inventory](parity.md)
 
-This is the target procedure. The existing [CI](https://github.com/Komdosh/komnet/blob/9777e30471413235f4e1c09dad0b36772ddedaf8/.github/workflows/ci.yml),
-[Auto Release](https://github.com/Komdosh/komnet/blob/9777e30471413235f4e1c09dad0b36772ddedaf8/.github/workflows/autorelease.yml) and
-[Release](https://github.com/Komdosh/komnet/blob/9777e30471413235f4e1c09dad0b36772ddedaf8/.github/workflows/release.yml) still build the TypeScript product.
-Keep their entry points, triggers and manual recovery path. Replace their internals in the
-candidate branch. Run candidate builds without publishing credentials or changes to remote refs.
+The [CI](../.github/workflows/ci.yml), [Auto Release](../.github/workflows/autorelease.yml)
+and [Release](../.github/workflows/release.yml) workflows share the native and npm build jobs.
+The [original workflows](https://github.com/Komdosh/komnet/tree/9777e30471413235f4e1c09dad0b36772ddedaf8/.github/workflows)
+remain available for reference. Candidate jobs have read-only access. Only the tag job and
+the publication job can modify remote refs or publish artifacts.
 
 ## 1. Build once per platform and verify the result
 
-Choose and pin the supported Rust toolchain in `rust-toolchain.toml`, record the minimum
-supported version in Cargo metadata and check in `Cargo.lock`. Use a Cargo alias for the
-Rust `xtask` executable. These are proposed commands to implement and document.
+The pinned compiler in `rust-toolchain.toml` matches the minimum in Cargo metadata.
+Commit `Cargo.lock` with dependency changes. Run these checks from the Git root.
 
 ```sh
 cargo fmt --all -- --check
@@ -45,7 +44,7 @@ the four existing GitHub asset names.
 ## 2. CI on pull requests, main pushes and manual dispatch
 
 - Keep read-only CI, per-ref cancellation, Linux and macOS real-Git checks and Git 2.42+
-  preflight. Run the existing Node 24/26 suite while it exists. Add Rust checks and publish
+  preflight. Compare with the archived Node 24/26 results in the migration log. Publish
   failures, test events, parity results, runner versions, artifact digests and metrics as CI
   artifacts. Use temporary homes, Git identities, local remotes and inert notifiers.
 - Run the pinned compiler and declared minimum, rustfmt, Clippy, workspace tests, all native
@@ -60,7 +59,7 @@ the four existing GitHub asset names.
   writes disabled. Exercise broken inputs too. A missing target, stale metadata, bad digest,
   malformed release notes or wrong architecture must fail before publication.
 - Move Dependabot to Cargo, retained npm dependencies and GitHub Actions. Update CODEOWNERS
-  paths, the PR template and required check names before retiring the pnpm jobs. Check actual
+  paths, the PR template and required check names with the workflows. Check actual
   repository protections and environment rules. Preserve existing approval requirements.
 
 ## 3. Native and npm packaging

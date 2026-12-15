@@ -75,7 +75,7 @@ fn legacy(rows: &[Case], log: &str) -> Result<()> {
     Ok(())
 }
 
-fn ledger(rows: &[Case], log: &str, partial: bool) -> Result<usize> {
+fn ledger(rows: &[Case], log: &str) -> Result<usize> {
     let mut ok = HashSet::new();
     for line in log.lines() {
         if let Some(test) = line
@@ -97,9 +97,6 @@ fn ledger(rows: &[Case], log: &str, partial: bool) -> Result<usize> {
     let mut n = 0;
     for row in rows {
         let selector = row.replacement.trim();
-        if selector.is_empty() && partial {
-            continue;
-        }
         ensure!(
             selector
                 .rsplit("::")
@@ -124,14 +121,14 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     let mode = args
         .next()
-        .context("use legacy <pnpm verify log> or ledger <cargo test log> [--partial]")?;
+        .context("use legacy <pnpm verify log> or ledger <cargo test log>")?;
     let log = fs::read_to_string(args.next().context("missing test transcript")?)?;
     let rows = cases()?;
     match mode.as_str() {
         "legacy" => legacy(&rows, &log),
         "ledger" => {
-            let partial = args.next().as_deref() == Some("--partial");
-            let n = ledger(&rows, &log, partial)?;
+            ensure!(args.next().is_none(), "unexpected ledger option");
+            let n = ledger(&rows, &log)?;
             println!("{} of {} cases mapped and passed", n, rows.len());
             Ok(())
         }
@@ -144,15 +141,15 @@ fn rejects_missing_changed_skipped_and_vacuous_results() {
     let mut rows = cases().unwrap();
     rows.truncate(1);
     rows[0].replacement = "delivery::k001_example".into();
-    assert!(ledger(&rows, "test delivery::k001_example ... ok", false).is_ok());
+    assert!(ledger(&rows, "test delivery::k001_example ... ok").is_ok());
     for log in [
         "",
         "test delivery::k001_changed ... ok",
         "test delivery::k001_example ... ignored",
         "test delivery::k001_example ... FAILED",
     ] {
-        assert!(ledger(&rows, log, false).is_err());
+        assert!(ledger(&rows, log).is_err());
     }
     rows[0].replacement.clear();
-    assert!(ledger(&rows, "", true).is_err());
+    assert!(ledger(&rows, "test delivery::k001_example ... ok").is_err());
 }

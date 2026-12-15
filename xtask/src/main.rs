@@ -44,10 +44,7 @@ fn main() -> Result<()> {
         ["cutover"] => cutover::guard_at(std::path::Path::new(".")),
         ["registry", dir] => registry::verify(dir),
         ["npm", args @ ..] => npm::build(args),
-        [cmd @ ("verify-native" | "verify")]
-        | [cmd @ ("verify-native" | "verify"), "--partial"] => {
-            verify::verify(*cmd == "verify", args.len() == 2)
-        }
+        [cmd @ ("verify-native" | "verify")] => verify::verify(*cmd == "verify"),
         ["package"] | ["package", _] => archive::package(args.get(1).copied()),
         ["assemble", dir] | ["assemble", dir, _] => archive::assemble(dir, args.get(2).copied()),
         ["version", args @ ..] => version::run(args),

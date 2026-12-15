@@ -17,8 +17,8 @@
   },
   "files": [
     "dist",
-    "!dist/**/*.tsbuildinfo",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=24.0.0"

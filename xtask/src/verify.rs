@@ -14,7 +14,7 @@ fn cargo(action: &str, node: bool) -> Command {
     command
 }
 
-fn tests(node: bool, partial: bool) -> Result<()> {
+fn tests(node: bool) -> Result<()> {
     let dir = tempfile::tempdir()?;
     fs::create_dir_all("dist-bin")?;
     let log_path = "dist-bin/rust-tests.log";
@@ -53,9 +53,6 @@ fn tests(node: bool, partial: bool) -> Result<()> {
         "ledger",
         log_path,
     ]);
-    if partial {
-        ledger.arg("--partial");
-    }
     run(&mut ledger)
 }
 
@@ -90,7 +87,7 @@ fn docs() -> Result<()> {
     Ok(())
 }
 
-pub fn verify(node: bool, partial: bool) -> Result<()> {
+pub fn verify(node: bool) -> Result<()> {
     let git_version = capture(Command::new("git").arg("--version"))?;
     let mut numbers = git_version
         .trim()
@@ -106,13 +103,11 @@ pub fn verify(node: bool, partial: bool) -> Result<()> {
     version::verify(None)?;
     version::verify_changelog(&fs::read_to_string("CHANGELOG.md")?)?;
     docs()?;
-    if !partial {
-        crate::cutover::guard_at(Path::new("."))?;
-    }
+    crate::cutover::guard_at(Path::new("."))?;
     run(Command::new("shellcheck").args(["-s", "sh", "install.sh"]))?;
     archive::build_binary()?;
     run(cargo("doc", node)
         .arg("--no-deps")
         .env("RUSTDOCFLAGS", "-D warnings"))?;
-    tests(node, partial)
+    tests(node)
 }

@@ -1,8 +1,6 @@
 node_modules/
 dist/
 dist-bin/
-*.tsbuildinfo
-.tsbuildinfo
 
 # Local runtime state — never belongs in the source repo
 .komnet/
@@ -18,6 +16,5 @@ dist-bin/
 *.iml
 .vscode/
 !.vscode/extensions.json
-.tsbuild/
 
 /target/

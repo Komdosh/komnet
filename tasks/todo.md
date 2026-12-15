@@ -211,7 +211,7 @@ each module and installer work once the CLI can self-launch.
       a disposable network.
 - [ ] **F7** Update `ci.yml`, dependency automation, ownership and check requirements.
       Compare native and legacy evidence. Verify candidate jobs have no publication side effects.
-- [ ] **F8** Replace `autorelease.yml` internals. Rehearse manual minor, automated patch,
+- [x] **F8** Replace `autorelease.yml` internals. Rehearse manual minor, automated patch,
       no-op, breaking stop, duplicate-tag rejection, concurrent main movement and dry run.
       Verify the actual bumped tree including its lockfile.
 - [ ] **F9** Replace `release.yml` internals. Exercise reusable, manual and tag routes,
@@ -227,14 +227,14 @@ metadata from a single SHA. Record the results and measured differences.
 - [ ] **G1** Refresh the reference against main and the latest release. Reconcile intervening
       bug fixes and case IDs. Close the dual-run comparison with zero unexplained differences.
       Preserve old releases, standalone fixtures and the case ledger.
-- [ ] **G2** In the candidate tree, remove all five package `src` and `test` TypeScript trees,
+- [x] **G2** In the candidate tree, remove all five package `src` and `test` TypeScript trees,
       package tsconfigs, root `tsconfig*.json`, root workspace `package.json`, `pnpm-lock.yaml`,
       `pnpm-workspace.yaml`, `.node-version` and obsolete Prettier configuration. Keep only the
       npm distribution metadata required by F4.
-- [ ] **G3** Remove the two obsolete build/release scripts, four gateway modules and all live
+- [x] **G3** Remove the two obsolete build/release scripts, four gateway modules and all live
       invocations. Remove tsc, tsbuild references, SEA, esbuild, postject, oxlint and legacy
       dev dependencies. Update ignore rules for Cargo and generated package outputs.
-- [ ] **G4** Enforce a tracked-file gate for zero `.ts`, `.tsx`, `.mts`, `.cts`, declarations,
+- [x] **G4** Enforce a tracked-file gate for zero `.ts`, `.tsx`, `.mts`, `.cts`, declarations,
       TS configs and vendored or compiled legacy implementation. Scan active paths for stale
       script names, old launchers, pnpm and Node-only native jobs. Permit historical evidence
       and isolated npm compatibility tooling. Test the guard with a planted fixture.
