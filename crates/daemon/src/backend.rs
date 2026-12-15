@@ -166,6 +166,11 @@ impl Connection {
         environment: Option<Value>,
     ) -> Result<Self> {
         let cfg = komnet_core::config(home)?;
+        // A project stays on its network even if it matches today's default.
+        // Only unbound clients should follow a later `network use`.
+        let cwd = std::env::current_dir()?;
+        let network = network
+            .or_else(|| komnet_core::binding(&cfg, &cwd).and_then(|(_, b)| b["network"].as_str()));
         let selected = komnet_core::select_network(home, network)?;
         let requested = if network.is_some() || cfg["defaultNetwork"] != selected {
             Some(selected.clone())
@@ -259,6 +264,53 @@ impl Backend for Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_binding_stays_pinned_when_the_daemon_default_changes() -> Result<()> {
+        use std::{io::BufRead, os::unix::net::UnixListener};
+
+        for bound in [false, true] {
+            let home = tempfile::tempdir_in("/tmp")?;
+            let mut cfg = json!({
+                "agent":{"id":"alice"}, "defaultNetwork":"alpha",
+                "networks":{"alpha":{"id":"alpha"},"beta":{"id":"beta"}}, "projects":{}
+            });
+            if bound {
+                let cwd = std::env::current_dir()?;
+                cfg["projects"][cwd.to_str().unwrap()] = json!({"network":"alpha","role":"test"});
+            }
+            std::fs::write(home.path().join("config.yaml"), cfg.to_string())?;
+            let listener = UnixListener::bind(home.path().join("daemon.sock"))?;
+            let server = std::thread::spawn(move || -> Result<()> {
+                let (mut socket, _) = listener.accept()?;
+                let mut default = "alpha";
+                for line in std::io::BufReader::new(socket.try_clone()?).lines() {
+                    let r: Request = serde_json::from_str(&line?)?;
+                    let result = match r.method {
+                        Method::Ping => json!({"agent":"alice"}),
+                        Method::SessionOpen => {
+                            assert_eq!(r.network.as_deref(), Some("alpha"));
+                            default = "beta";
+                            json!({})
+                        }
+                        _ => json!(r.network.as_deref().unwrap_or(default)),
+                    };
+                    writeln!(socket, "{}", json!({"id":r.id,"ok":true,"result":result}))?;
+                }
+                Ok(())
+            });
+            let mut be = Connection::open(home.path(), None, false, true, None)?;
+            assert_eq!(be.mode(), "daemon");
+            let expected = if bound { "alpha" } else { "beta" };
+            assert_eq!(be.call(Method::Status, json!({}), None)?, expected);
+            assert_eq!(be.call(Method::Inbox, json!({}), Some("beta"))?, "beta");
+            assert_eq!(be.networks()?, expected);
+            drop(be);
+            server.join().unwrap()?;
+        }
+        Ok(())
+    }
+
     #[test]
     fn disconnect_after_mutation_does_not_retry() {
         let (socket, mut peer) = UnixStream::pair().unwrap();
