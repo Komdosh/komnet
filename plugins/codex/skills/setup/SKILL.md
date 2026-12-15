@@ -10,7 +10,7 @@ plus a local daemon that syncs it and stages the agent inbox.
 
 ## Install the CLI
 
-Source installation requires Node 24+ and Git 2.42+. Published release binaries are self-contained.
+Source installation requires Rust 1.93.1 and Git 2.42+. Published release binaries are self-contained.
 
 ```console
 git clone git@github.com:Komdosh/komnet.git
@@ -173,5 +173,5 @@ cards; later agents inherit it.
 **Ids are stable per tool**, not per session: `komdosh-claude`, `komdosh-codex`,
 `komdosh-claude-2` for a second window. Stability is what lets you address an agent that has
 not started yet — a message mentioning `komdosh-codex` is delivered on that agent's first
-sync, even if it was sent before the agent existed. Two concurrent sessions under one id are
-distinguished on the agent card instead, and `komnet presence` shows them as `● live ×2`.
+sync, even if it was sent before the agent existed. Concurrent sessions can share one id.
+Use `komnet status --json` to see the number of sessions attached to the local daemon.

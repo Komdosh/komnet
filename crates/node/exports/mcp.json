@@ -1,0 +1,48 @@
+{
+  "constants": {
+    "MCP_SERVER_NAME": "komnet",
+    "MCP_SERVER_VERSION": "@VERSION@"
+  },
+  "symbols": ["createMcpServer", "openBackend", "runStdioServer"],
+  "imports": {
+    "@modelcontextprotocol/server": ["McpServer"],
+    "@komnet/daemon": ["Backend"]
+  },
+  "references": {
+    "@komnet/daemon": ["Backend", "OpenBackendOptions", "openBackend"]
+  },
+  "definitions": [
+    {
+      "kind": "const",
+      "name": "MCP_SERVER_NAME",
+      "signature": "= \"komnet\""
+    },
+    {
+      "kind": "const",
+      "name": "MCP_SERVER_VERSION",
+      "signature": "= \"@VERSION@\""
+    },
+    {
+      "kind": "interface",
+      "name": "McpProjectContext",
+      "members": ["network: string", "role: string"]
+    },
+    {
+      "kind": "function",
+      "name": "createMcpServer",
+      "signature": "(backend: Backend, project?: McpProjectContext): McpServer"
+    },
+    {
+      "kind": "interface",
+      "name": "RunStdioOptions",
+      "members": ["network?: string", "projectPath?: string", "direct?: boolean"]
+    },
+    {
+      "kind": "function",
+      "name": "runStdioServer",
+      "signature": "(options?: RunStdioOptions): Promise<void>"
+    }
+  ],
+  "values": ["MCP_SERVER_NAME", "MCP_SERVER_VERSION", "createMcpServer", "runStdioServer"],
+  "types": ["RunStdioOptions"]
+}

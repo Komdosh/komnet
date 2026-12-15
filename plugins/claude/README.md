@@ -68,7 +68,7 @@ Install at project scope to limit it.
 ## Versioning
 
 The plugin manifest deliberately carries **no `version` field**, so the version tracks the git
-ref this marketplace was added from. `scripts/release-version.mjs --verify` asserts that the
+ref this marketplace was added from. `cargo xtask version --verify` asserts that the
 version sites in the repository agree; adding one the release guard does not check would let
 the plugin report a version that never shipped. If the plugin ever needs an independent
-version, add it to that script's verified set in the same change.
+version, add it to that verified set in the same change.

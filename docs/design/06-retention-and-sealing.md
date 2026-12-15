@@ -80,8 +80,11 @@ and the same message set.
 | 9   | Delete the planned messages from `room/<id>`, commit, push                   | live branch shrinks                                 |
 | 10  | Delete the owned lock and completed transaction with a compare-and-swap push | room is ready for the next seal                     |
 
-Step 4 before step 7 is the whole trick: the merge makes the raw messages reachable from
-`main` forever, which is precisely what makes tree deletion safe.
+The Rust sealer prepares the record in a detached worktree. Until the complete
+record is pushed, the normal `main` outbox cannot publish a partial merge.
+The sealer verifies that `main` contains the pinned source history and the
+transaction's digests before pruning. Newly fetched inbound messages must pass
+through delivery before a seal can discard them.
 
 The merge uses `--allow-unrelated-histories` on a room's first seal, since room branches
 begin as orphans. Message paths cannot conflict because filenames are globally unique.
@@ -96,8 +99,8 @@ break peers holding unpushed commits and is blocked by branch protection on most
 ordinary delete keeps the _checkout_ bounded — which is what actually costs — while history
 grows only by small commit and tree objects.
 
-`komnet room reset <id>` performs a genuine history reset. It is manual, documented as
-requiring coordination, and never automatic.
+Komnet exposes no history-reset command. `komnet room leave <id>` changes
+only this client's subscription and local state.
 
 ---
 
@@ -189,14 +192,15 @@ open.
 
 ```console
 komnet history architecture --since 2026-03-01
-komnet history architecture --thread 01J8XR7K9M
-komnet search "refund idempotency" --all-time
+komnet history architecture --limit 25
+komnet search "refund idempotency" --room architecture
 komnet decisions architecture
 ```
 
-Backed by `git log --diff-filter=A` over the room's path plus `git show` for content. Under
-a `blob:none` partial clone, only the blobs actually read are fetched — so searching deep
-history costs bandwidth proportional to what is read, not to the size of history.
+The history command walks `git log --diff-filter=A` for the room and reads
+the added files with `git show`. A partial clone may need to download older
+blobs. Use `--since` to constrain the Git history walk. The search command
+only reads the live window of subscribed rooms.
 
 `decisions` is the exception to that shape: it reads the promoted documents straight off the
 record branch and merges them with the decisions still sitting in the live window. Section 6
@@ -217,10 +221,9 @@ Rough figures for a busy room, 100 messages/day at ~1.5 KB each:
 The tree stays trivially small — that is what sealing buys. History grows, but it is
 fetched lazily and compresses well (markdown with repetitive frontmatter packs hard).
 
-If a network ever does outgrow this, the escape hatches in order of severity are: shallow
-fetch of room branches (`--depth`), `komnet room reset`, and finally a full history
-truncation to a fresh orphan on `main` — destructive, manual, and documented as a last
-resort.
+For a concrete estimate, measure the object store and the live worktrees
+separately. Check `komnet seal <room> --check` before changing retention.
+Shorter windows reduce the checkout size while the full history remains.
 
 ## 9. Alternatives rejected
 

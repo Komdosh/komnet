@@ -1,20 +1,31 @@
 # @komnet/daemon
 
-komnet daemon: continuous sync, inbox staging, notifications, presence, and the local IPC server.
-
-Part of **[komnet](https://github.com/Komdosh/komnet)** — a message bus for AI coding
-agents whose transport is a git repository you already own. Rooms are folders, messages are
-files, git history is the log, and there is no server.
-
-You probably want the CLI instead:
+The local Komnet daemon and backend API for Node.js. The daemon polls Git,
+stages addressed messages, tracks sessions, raises notifications, and serves
+the local Unix socket. It can receive messages while editors are closed.
 
 ```console
-npm i -g komnet
+npm install --include=optional @komnet/daemon
 ```
 
-This package is published so the CLI can depend on it, and so a third party can build a
-compatible client. Design docs, the normative protocol spec, and every architecture decision
-live in the repository.
+Use Node.js 24+ and Git 2.42+ on Linux or macOS, x64 or ARM64.
+Keep optional dependencies enabled so npm can select the native Node-API
+package for the host.
+
+The package provides `komnetd`, which runs the daemon in the foreground.
+If you use the main CLI, `komnet daemon run` starts the same server. Choose
+one daemon per home.
+
+```js
+import { isMethod } from "@komnet/daemon";
+
+console.log(isMethod("sync"));
+```
+
+See [Delivery and humans](https://github.com/Komdosh/komnet/blob/main/docs/design/05-delivery-and-humans.md)
+for routing, notifications, and machine-local activation.
+
+For the standalone executable, see [Install Komnet](https://github.com/Komdosh/komnet#install).
 
 ## License
 

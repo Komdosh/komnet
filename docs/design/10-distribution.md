@@ -1,175 +1,167 @@
-# Distribution and Installation
+# Distribution and installation
 
-komnet installs on every developer machine and runs a background daemon there. Onboarding
-friction is therefore a first-order design concern, not packaging trivia — a tool that is
-awkward to install does not get installed.
+Komnet ships one Rust executable. It runs the CLI, background daemon, MCP stdio
+server, and local gateway commands. SQLite is bundled. Git remains a separate
+program so the same remotes, credentials and SSH agent work in an interactive
+shell and in Komnet. See [ADR 0011](../adr/0011-self-contained-binary-distribution.md)
+and [ADR 0027](../adr/0027-rust-native-runtime.md).
 
----
+## Supported systems
 
-## 1. The bar
+Use **Git 2.42 or later**. The room worktrees use `git worktree add --orphan`.
+For SSH transport or signed messages, keep your SSH client, keys, and
+`ssh-keygen` available to the process running Komnet.
 
-> A developer who has never heard of komnet should be reachable on the network in **one
-> command**, without installing a language runtime, and without trusting anything beyond
-> the repository their team already controls.
+| System | x64          | ARM64          | Release build target |
+| ------ | ------------ | -------------- | -------------------- |
+| macOS  | `darwin-x64` | `darwin-arm64` | macOS 13.5           |
+| Linux  | `linux-x64`  | `linux-arm64`  | glibc 2.28           |
 
-## 2. The tension
+The four GitHub archives target these platforms. Linux builds for glibc require
+a compatible userspace. A musl system needs a matching npm platform package or
+a compatible source build. There is no native Windows archive. In WSL use the
+Linux command, Git, and home directory inside the same distribution.
 
-`@komnet/core` requires **Node 24+** — for native TypeScript execution and, more
-importantly, for built-in `node:sqlite` (which is what keeps the local index free of native
-dependencies).
+## Release installer
 
-This section previously read "Node 26+", and argued from there that most machines are on 22
-or 24 LTS and would have to upgrade first. **The floor was never measured against 24.** Both
-features it names — unflagged type stripping and unflagged `node:sqlite` — are present in
-Node 24, which has been Active LTS since October 2025; 26 does not reach LTS until October 2026. Measured on 24.19.0, the whole gate passes: install, `fmt:check`, `lint`, `build`, 341
-tests, and the SEA binary build. So the runtime-availability half of the tension was an
-artefact of every developer machine here already running 26.
-
-The second, sharper problem is real and unaffected, and it is specific to a **daemon**: if komnet runs on the user's
-`nvm`/`fnm`-managed Node, then switching Node version — an ordinary thing developers do
-several times a week — silently breaks the background process. The failure presents as
-"komnet just stopped syncing", which is miserable to diagnose.
-
-## 3. Decision
-
-**Ship a self-contained single executable that embeds its own Node runtime**, built with
-Node's Single Executable Application support (`node:sea`), delivered by an install script.
+Use the release installer to run Komnet without a language runtime. It installs
+to `~/.local/bin` by default. Put that directory on the `PATH` used by your
+editor as well as your shell.
 
 ```console
-curl -fsSL https://komnet.dev/install.sh | sh
+curl -fsSL https://github.com/Komdosh/komnet/releases/latest/download/install.sh -o install.sh
+sh install.sh
+komnet --version
 ```
 
-| Channel                         | Audience                         | Size    | Runtime dependency |
-| ------------------------------- | -------------------------------- | ------- | ------------------ |
-| **Install script → SEA binary** | default, everyone                | ~136 MB | **none**           |
-| `npm i -g komnet`               | already on Node 24+              | ~2 MB   | Node 24+           |
-| Homebrew tap                    | macOS/Linux preference           | ~136 MB | none               |
-| Build from source               | contributors; private-repo phase | —       | Node 24 + pnpm     |
+Inspect the downloaded script before running it. Use a fresh directory to avoid
+overwriting an existing `install.sh`. A pinned install accepts a stable version
+with or without its leading `v`. The following example keeps the previous
+release in its own directory for rollback.
 
-The binary is large — comparable to Deno or Bun, which developers install without
-complaint. It buys **complete decoupling from the user's Node version**, which for a
-long-lived background process is worth far more than 136 MB of disk.
-
-**Verified, not assumed:** the built binary runs under `env -i PATH=/usr/bin:/bin` with no
-Node installed, and `node:sqlite` works inside the blob because it is a builtin and
-therefore part of the embedded runtime. CI rebuilds and smoke-tests it on every push, so a
-broken SEA build surfaces immediately rather than at release time.
-
-### 3.1 How it is built
-
-`scripts/build-binary.mjs`: bundle to a single CommonJS file with esbuild (Node builtins
-external, everything else inlined), generate the SEA blob, inject it into a copy of the Node
-runtime with postject, then re-sign on macOS — which refuses to run a signed binary that has
-been modified.
-
-Two constraints discovered while building it, both now handled:
-
-- **SEA cannot cross-compile.** Each platform's artifact is built on its own runner.
-- **Not every `node` can host a blob.** Homebrew and most distro builds are a ~50 KB launcher over a shared `libnode`, and the fuse sentinel lives in the library, not the launcher — injection fails with a confusing "could not find the sentinel". The script detects this and downloads an official static build to use as the base, so `pnpm binary` works on a developer machine and not only in CI.
-- **The entry point avoids top-level `await`**, because the bundle is CommonJS where that is a syntax error. One entry point therefore serves both npm and the binary.
-
-`npm` remains a first-class channel for the many users who _do_ have Node 24+ — since the
-floor moved off 26 that is the LTS majority rather than a minority — and it is two orders of
-magnitude smaller.
-
-## 4. The install script
-
-Deliberately small enough to read before piping to a shell — anyone about to run
-`curl | sh` should be able to audit it in under a minute.
-
-```
-1. detect os/arch                  darwin|linux × arm64|x64  (windows → PowerShell script)
-2. resolve version                 $KOMNET_VERSION, else the latest GitHub release
-3. download                        tarball + SHA256SUMS from the release
-4. VERIFY CHECKSUM                 refuse to install on mismatch
-5. install                         $KOMNET_INSTALL_DIR, else ~/.local/bin
-6. verify                          run `komnet --version`
-7. print next step                 `komnet init --repo <url>`
+```console
+sh install.sh --version v2.0.0 --install-dir "$HOME/.local/komnet-v2"
+"$HOME/.local/komnet-v2/komnet" --version
 ```
 
-Non-negotiables:
+The [installer](../../install.sh) accepts `KOMNET_VERSION`, `KOMNET_INSTALL_DIR`
+and `KOMNET_FROM_SOURCE=1`. Its command-line options override those values.
+It downloads `komnet-vX.Y.Z-<target>.tar.gz` and `SHA256SUMS` from the same
+release. It verifies the SHA-256, checks for a single archive member named
+`komnet`, and runs the staged command to check its version. Only then does it
+replace the executable. It saves a different previous executable as
+`komnet.previous` in the same directory. It does not change shell startup files.
 
-- **Checksum verification is mandatory**, never opt-in. A `curl | sh` installer that does not verify what it downloaded is a supply-chain hole.
-- **Never `sudo`.** Installs to a user directory. Needing root to install a chat client is a smell.
-- **Never touch shell rc files silently.** If the install dir is not on `PATH`, print the line to add and let the user add it.
-- **Idempotent.** Re-running upgrades in place.
-- **Fails loudly.** `set -eu`, explicit error messages, no partial installs left behind.
+## Source build
 
-## 5. Release artifacts
+Install Rust using [the pinned toolchain](../../rust-toolchain.toml), Cargo, a C
+compiler and a linker. From a checkout, build precisely its locked dependencies.
 
-Per tagged release, on GitHub Releases:
-
-```
-komnet-v<version>-darwin-arm64.tar.gz     built on macos-14
-komnet-v<version>-darwin-x64.tar.gz       built on macos-13
-komnet-v<version>-linux-x64.tar.gz        built on ubuntu-latest
-komnet-v<version>-linux-arm64.tar.gz      built on ubuntu-24.04-arm
-SHA256SUMS
-install.sh                                ← the installer itself
+```console
+cargo build --locked --release -p komnet-cli --bin komnet
+./target/release/komnet --version
 ```
 
-Built by `.github/workflows/release.yml` from a tagged commit, so every artifact is
-traceable to a source revision. Windows is not packaged yet; WSL or build-from-source.
+`sh install.sh --from-source` instead clones the upstream repository into a
+temporary directory. It uses `main` by default. Add `--version vX.Y.Z` to build
+a release tag that contains the Rust workspace. It tries HTTPS and then SSH.
+For releases before the Rust switch, use a published archive.
 
-**`install.sh` ships as a release asset.** That is what makes
-`releases/latest/download/install.sh` resolve to the installer matching the newest release,
-rather than whatever happens to be on a branch that may be ahead of what is published.
+## npm
 
-Three guards keep the loop honest, because the failure they prevent is invisible until a
-user hits it:
+Node.js 24+ is required for npm commands and for applications importing
+`komnet`, `@komnet/protocol`, `@komnet/core`, `@komnet/daemon`, or
+`@komnet/mcp`. Keep optional dependencies enabled.
 
-1. **Version agreement.** The workflow refuses to publish unless the tag, `packages/cli/package.json`, and the `VERSION` constant all match. A binary reporting a version that never existed poisons every later bug report.
-2. **Name agreement.** It asserts that every archive name `install.sh` will derive is actually present in `SHA256SUMS`. If the naming formula drifts on either side, the release fails instead of producing 404s.
-3. **Round-trip check.** After publishing, it downloads `releases/latest/download/install.sh` and diffs it against the file in the tree.
+```console
+npm install --global --include=optional komnet
+komnet --version
+```
 
-## 6. Private now, public later
+Check `npx komnet --version` in the editor's working directory too. An
+existing local or global npm installation can take precedence over a fresh
+download. Update that installation or use `npx komnet@X.Y.Z mcp` with the
+intended release version in your editor configuration.
 
-The repository is private today and may be published later. The install path must work
-across that transition, so **the script is the stable interface** and the source of
-artifacts changes underneath it:
+The loader selects a version-matched package by OS, CPU and, on Linux, libc.
+The platform package carries the executable and a Node-API binding. The
+`komnet`, `komnetd` and `komnet-mcp` launchers from their respective packages
+hand control to the executable. Library imports use the native binding in the
+calling process. If a package is missing, reinstall on the destination system
+with `--include=optional`. Copying a dependency tree between platforms can
+select the wrong binary.
 
-| Phase                  | How install works                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Private (now)**      | `install.sh --from-source` clones over the user's existing git auth and builds. No release artifacts needed, and no token handling in the script. |
-| **Private + releases** | `gh release download` using the user's existing GitHub auth. Still no secrets in the script.                                                      |
-| **Public**             | Anonymous download from GitHub Releases; `komnet.dev/install.sh` becomes the canonical URL.                                                       |
+## Upgrade and rollback
 
-Deliberately **no token handling in the install script**. Prompting for a PAT in a piped
-shell script is exactly the pattern attackers imitate; delegating to `git` and `gh` means
-komnet never sees a credential.
+**Keep the existing home and transport.** The Rust release retains protocol v1,
+the `main` and `room/<id>` refs, per-network worktrees, and schema 3. You can
+upgrade one client at a time. Stop every writer using a given home before
+switching its version. A process already running continues to use its old code.
 
-## 7. Supply-chain posture
+For signed networks, upgrade receiving clients first where possible. In macOS
+tests, a 2.0.0 receiver could wait indefinitely for its signature subprocess,
+including for messages from another 2.0.0 client. The
+[signature fixtures](../../tests/compat/protocol/README.md) check both versions'
+canonical bytes. Keep verification enabled. A Rust receiver can sync the original
+messages from Git without resending them.
 
-Because this is `curl | sh` software that then runs continuously:
+1. Record `command -v komnet`, `komnet --version`, and `komnet daemon status`.
+   Inspect `komnet status --all-networks` and run `komnet sync --network <id>`
+   for each reachable network. Note queued sends and any unfinished seal. Keep
+   the local commits if a remote is offline. Retrying the send can duplicate it.
+2. Close editor MCP sessions and stop gateway watchers. For a manually started
+   daemon, run `komnet daemon stop`. For an installed user service, run
+   `komnet daemon uninstall` to stop it and remove the registration. Confirm
+   the daemon is down. Repeat for each affected home.
+3. Keep a private backup of the **entire stopped home**, normally `~/.komnet`
+   or the selected `KOMNET_HOME`. Include each nested agent home, the Git
+   stores and worktrees, SQLite files including WAL sidecars, approvals,
+   configuration, machine identity, and local policy. Preserve the original
+   paths. Worktree links can depend on them.
+4. Replace the executable through the installation channel you use. Check
+   `command -v komnet` and `komnet --version` again. Use the same identity and
+   home. Existing networks need no initialization or repository conversion.
+5. Restore the previous operating mode. Use `komnet daemon install` for a user
+   service, `komnet daemon start` for a manually started daemon, or leave
+   the daemon stopped for direct mode. Restart editor MCP clients and watchers.
+   Check `komnet doctor`, sync, and compare the pending and processed inboxes
+   with the pre-upgrade state. A degraded check cannot establish that the inbox
+   is empty.
 
-- **Checksums always**, verified before anything is executed.
-- **Signed `SHA256SUMS`** (minisign or cosign) once the repo is public, with the public key published in the README and pinned in the script.
-- **Build provenance** via GitHub artifact attestations, so an artifact is traceable to a workflow run and a commit.
-- **Reproducible-ish builds** — pinned Node version, pinned toolchain, lockfile committed.
-- **No install-time network access beyond the release download**, and no postinstall scripts in the npm package.
+To **roll back**, stop the same processes again. Install the recorded version
+using `sh install.sh --version vX.Y.Z` in the original installation directory,
+or `npm install --global --include=optional komnet@X.Y.Z`. Verify the version,
+restart as in step 5 and use the same intact home. Retain the backup for recovery.
+Restoring an older snapshot over newer local commits could discard work.
 
-## 8. Daemon registration
+Git holds the shared message history. It cannot reconstruct every local completion
+or approval. An incompatible SQLite version triggers a rebuild of inbox rows
+and cursors and can redeliver live messages. Deleting the database is unnecessary
+for a normal upgrade or downgrade.
 
-Installing the binary does not start anything. `komnet init` registers the daemon with the
-platform's own supervisor, and never as a system service:
+## Background service
 
-| Platform | Mechanism                                        |
-| -------- | ------------------------------------------------ |
-| macOS    | `launchd` user agent in `~/Library/LaunchAgents` |
-| Linux    | `systemd --user` unit                            |
-| Windows  | Task Scheduler, at logon                         |
+Installation alone starts no daemon. `komnet daemon install` writes the user
+registration and attempts to start the service. Check `komnet daemon status`
+afterward, especially on hosts without a user session manager.
 
-It runs **as the user, unprivileged**. `komnet doctor` verifies it is registered, running,
-and able to reach the remote, and `komnet uninstall` removes the registration, the binary,
-and — with explicit confirmation — local state.
+| System                     | Registration                                     |
+| -------------------------- | ------------------------------------------------ |
+| macOS launchd              | `~/Library/LaunchAgents/dev.komnet.daemon.plist` |
+| Linux systemd user service | `~/.config/systemd/user/komnet.service`          |
 
-## 9. Rejected alternatives
+`komnet daemon uninstall` removes the service registration. Editor wiring is
+separate. Use `komnet uninstall <tool>` only for wiring created by
+`komnet setup <tool>`. These operations leave the transport and home in place.
 
-| Alternative                                       | Rejected because                                                                                                                                                                                                           |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **npm only**                                      | Still couples a long-lived daemon to a runtime the user reroutes with `nvm` — the reason that survives. The original "requires Node 26, which most machines do not have" no longer holds: the floor is 24, the Active LTS. |
-| **Docker**                                        | A background agent needs the user's git credentials, SSH agent, and home directory. Containerising it fights every one of those.                                                                                           |
-| **Bundle a JS file + require system Node**        | Small, but inherits the exact version-coupling problem the daemon must avoid.                                                                                                                                              |
-| **Static binary via Bun/Deno compile**            | Attractive output, but would mean targeting a second runtime's APIs — notably replacing `node:sqlite`.                                                                                                                     |
-| **OS package managers as primary** (apt/dnf/brew) | Slow to update, per-distro packaging work, and most users are not on a distro we would package for. Homebrew is worth having as a convenience, not as the baseline.                                                        |
-| **Install via `git clone` + build for everyone**  | Requires Node and pnpm, i.e. the problem again. Correct for contributors, wrong as the default.                                                                                                                            |
+## Release checks
+
+[Native verification](../../.github/workflows/native.yml) builds on each CPU
+and OS. It removes Node tooling from the native job's search path, checks the
+locked workspace and test ledger, inspects dynamic dependencies, and smoke-tests
+the executable. macOS builds use an ad hoc local signature. The assembly step
+checks all four archives before writing the checksum set.
+
+See [Contributing](../../CONTRIBUTING.md) for developer commands and the
+[release checklist](../../tasks/release.md) for mixed-version checks, npm
+consumers and registry validation.

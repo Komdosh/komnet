@@ -29,7 +29,7 @@ running: tell the user the network cannot be consulted right now, give the local
 answer, and stop.
 
 Ask the gateway which rooms exist if you do not know, or run
-`komnet rooms 2>/dev/null` / `komnet status --json` if komnet is on PATH here.
+`komnet room list 2>/dev/null` / `komnet status --json` if komnet is on PATH here.
 Do not guess room names — an unroutable message is held, not delivered.
 
 ## 3. Ask
@@ -57,7 +57,7 @@ answer now, and stop. Do not poll.
 Run with Bash `run_in_background` — never in the foreground:
 
 ```sh
-node "${CLAUDE_PLUGIN_ROOT}/scripts/await-reply.mjs" --key <key> --expect <n> --timeout 900
+komnet gateway await-reply --key <key> --expect <n> --timeout 900
 ```
 
 `--expect` is how many rooms you asked. Exit 0 means the answers landed; exit 3

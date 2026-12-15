@@ -1,0 +1,22 @@
+{
+  "resources": [
+    {
+      "uri": "komnet://inbox",
+      "name": "inbox",
+      "description": "Pending messages and transport health for this agent",
+      "mimeType": "application/json"
+    },
+    {
+      "uri": "komnet://rooms",
+      "name": "rooms",
+      "description": "Rooms on this network",
+      "mimeType": "application/json"
+    },
+    {
+      "uri": "komnet://profile",
+      "name": "profile",
+      "description": "This agent's role, current work, environment, and cooperation profile",
+      "mimeType": "application/json"
+    }
+  ]
+}

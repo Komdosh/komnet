@@ -1,0 +1,1034 @@
+{
+  "constants": {
+    "ALLOWED_SIGNERS_PATH": ".komnet/allowed_signers",
+    "AUTHOR_KINDS": ["agent", "human"],
+    "CLAIM_ACTIONS": ["held", "released"],
+    "CLAIM_WIRE_KEYS": [
+      "claim_id",
+      "claim_resource",
+      "claim_action",
+      "claim_holder",
+      "claim_ttl_seconds"
+    ],
+    "DEFAULT_CLAIM_TTL_SECONDS": 900,
+    "DEFAULT_TASK_STALE_AFTER_SECONDS": 86400,
+    "HANDSHAKE_ACK_TAG": "handshake-ack",
+    "HANDSHAKE_TAG": "handshake",
+    "MAIN_REF": "main",
+    "MAX_ULID_TIME": 281474976710655,
+    "MENTION_MACHINE_PREFIX": "machine:",
+    "MENTION_ROOM": "@room",
+    "MESSAGE_KINDS": ["msg", "question", "answer", "decision", "status", "artifact", "system"],
+    "NEEDS_VALUES": ["none", "agent", "human"],
+    "NET_MANIFEST_PATH": ".komnet/net.yaml",
+    "POLICY_PATH": ".komnet/policy.yaml",
+    "PRIORITIES": ["low", "normal", "high", "blocking"],
+    "PROTOCOL_VERSION": 1,
+    "REVIEW_TASK_STATES": [
+      "requested",
+      "claimed",
+      "reviewing",
+      "reported",
+      "discussing",
+      "needs_human",
+      "completed",
+      "blocked",
+      "expired",
+      "cancelled"
+    ],
+    "REVIEW_WIRE_KEYS": [
+      "review_id",
+      "review_state",
+      "review_requester",
+      "review_reviewer",
+      "review_repo",
+      "review_base_rev",
+      "review_head_rev",
+      "review_scope",
+      "review_deadline"
+    ],
+    "ROOM_REF_GLOB": "refs/heads/room/*",
+    "SUPPORTED_PROTOCOL_VERSIONS": [1],
+    "TASK_ACTIONS": [
+      "created",
+      "refined",
+      "retargeted",
+      "claimed",
+      "started",
+      "progressed",
+      "blocked",
+      "stuck",
+      "released",
+      "completed",
+      "cancelled",
+      "reopened"
+    ],
+    "TASK_STATES": ["open", "claimed", "in_progress", "blocked", "stuck", "completed", "cancelled"],
+    "TASK_UPDATE_ACTIONS": [
+      "refined",
+      "retargeted",
+      "started",
+      "progressed",
+      "blocked",
+      "stuck",
+      "released",
+      "completed",
+      "cancelled",
+      "reopened"
+    ],
+    "TASK_WIRE_KEYS": [
+      "task_id",
+      "task_state",
+      "task_action",
+      "task_creator",
+      "task_title",
+      "task_target",
+      "task_assignee",
+      "task_assignee_machine",
+      "task_stale_after_seconds"
+    ],
+    "TERMINAL_REVIEW_TASK_STATES": ["completed", "expired", "cancelled"],
+    "TERMINAL_TASK_STATES": ["completed", "cancelled"],
+    "ULID_LENGTH": 26,
+    "ULID_TAIL_LENGTH": 10
+  },
+  "symbols": [
+    "InvalidIdentifierError",
+    "MalformedMessageError",
+    "ProtocolError",
+    "ReviewTransitionError",
+    "TaskTransitionError",
+    "UnsupportedVersionError",
+    "agentCardPath",
+    "agentProfilePath",
+    "assertAgentId",
+    "assertCanonicalRepositoryId",
+    "assertInitialReviewTask",
+    "assertInitialTask",
+    "assertMachineId",
+    "assertReviewTransition",
+    "assertRoomId",
+    "assertTaskTransition",
+    "canonicalForm",
+    "claimToWire",
+    "compactTimestamp",
+    "compareMessages",
+    "compareUlid",
+    "createClaim",
+    "createMessage",
+    "createReviewTask",
+    "createTask",
+    "decisionPath",
+    "digestPath",
+    "groupByThread",
+    "isAddressedTo",
+    "isAgentId",
+    "isCanonicalRepositoryId",
+    "isClaimAction",
+    "isMachineId",
+    "isMachineToken",
+    "isMessagePath",
+    "isResourceName",
+    "isReviewTaskState",
+    "isReviewWireKey",
+    "isRoomId",
+    "isSupportedVersion",
+    "isTaskAction",
+    "isTaskState",
+    "isTaskTarget",
+    "isTaskUpdateAction",
+    "isTaskWireKey",
+    "isTerminalReviewTaskState",
+    "isTerminalTaskState",
+    "isThreadRoot",
+    "isUlid",
+    "machineFromToken",
+    "machineMention",
+    "machineRoomId",
+    "mayModify",
+    "messageDir",
+    "messageFilename",
+    "messagePath",
+    "parseClaim",
+    "parseMessage",
+    "parseMessagePath",
+    "parseReviewTask",
+    "parseTask",
+    "receiptPath",
+    "reviewTaskToWire",
+    "roomConfigPath",
+    "roomDir",
+    "roomIdFromRef",
+    "roomRef",
+    "sealLockPath",
+    "sealTransactionPath",
+    "serializeMessage",
+    "slugify",
+    "splitFrontmatter",
+    "taskTargetMachine",
+    "taskToWire",
+    "threadOrder",
+    "ulid",
+    "ulidTime"
+  ],
+  "imports": {},
+  "references": {},
+  "definitions": [
+    {
+      "kind": "const",
+      "name": "PROTOCOL_VERSION",
+      "signature": "= 1"
+    },
+    {
+      "kind": "const",
+      "name": "SUPPORTED_PROTOCOL_VERSIONS",
+      "signature": ": readonly number[]"
+    },
+    {
+      "kind": "function",
+      "name": "isSupportedVersion",
+      "signature": "(v: number): boolean"
+    },
+    {
+      "kind": "class",
+      "name": "ProtocolError",
+      "members": [
+        "readonly code: string",
+        "constructor(code: string, message: string, options?: { cause?: unknown; })"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "MalformedMessageError",
+      "members": [
+        "readonly source: string | undefined",
+        "constructor(message: string, source?: string, options?: { cause?: unknown; })"
+      ],
+      "signature": "extends ProtocolError"
+    },
+    {
+      "kind": "class",
+      "name": "UnsupportedVersionError",
+      "members": ["readonly version: number", "constructor(version: number)"],
+      "signature": "extends ProtocolError"
+    },
+    {
+      "kind": "class",
+      "name": "InvalidIdentifierError",
+      "members": ["constructor(kind: string, value: string, rule: string)"],
+      "signature": "extends ProtocolError"
+    },
+    {
+      "kind": "const",
+      "name": "REVIEW_TASK_STATES",
+      "signature": ": readonly [ \"requested\", \"claimed\", \"reviewing\", \"reported\", \"discussing\", \"needs_human\", \"completed\", \"blocked\", \"expired\", \"cancelled\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "ReviewTaskState",
+      "signature": "= (typeof REVIEW_TASK_STATES)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "TERMINAL_REVIEW_TASK_STATES",
+      "signature": ": readonly [ \"completed\", \"expired\", \"cancelled\" ]"
+    },
+    {
+      "kind": "interface",
+      "name": "ReviewTask",
+      "members": [
+        "id: string",
+        "state: ReviewTaskState",
+        "requester: string",
+        "reviewer: string",
+        "repo: string",
+        "baseRev: string",
+        "headRev: string",
+        "scope: string[]",
+        "deadline?: string"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "NewReviewTaskInput",
+      "members": [
+        "id: string",
+        "requester: string",
+        "reviewer: string",
+        "repo: string",
+        "baseRev: string",
+        "headRev: string",
+        "scope?: string[]",
+        "deadline?: string"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "ReviewTransitionError",
+      "members": ["constructor(message: string)"],
+      "signature": "extends ProtocolError"
+    },
+    {
+      "kind": "const",
+      "name": "REVIEW_WIRE_KEYS",
+      "signature": ": readonly [ \"review_id\", \"review_state\", \"review_requester\", \"review_reviewer\", \"review_repo\", \"review_base_rev\", \"review_head_rev\", \"review_scope\", \"review_deadline\" ]"
+    },
+    {
+      "kind": "function",
+      "name": "isCanonicalRepositoryId",
+      "signature": "(value: unknown): value is string"
+    },
+    {
+      "kind": "function",
+      "name": "assertCanonicalRepositoryId",
+      "signature": "(value: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "isReviewTaskState",
+      "signature": "(value: unknown): value is ReviewTaskState"
+    },
+    {
+      "kind": "function",
+      "name": "isTerminalReviewTaskState",
+      "signature": "(state: ReviewTaskState): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "createReviewTask",
+      "signature": "(input: NewReviewTaskInput): ReviewTask"
+    },
+    {
+      "kind": "function",
+      "name": "parseReviewTask",
+      "signature": "(raw: Record<string, unknown>, source?: string): ReviewTask | undefined"
+    },
+    {
+      "kind": "function",
+      "name": "reviewTaskToWire",
+      "signature": "(review: ReviewTask): Record<string, unknown>"
+    },
+    {
+      "kind": "function",
+      "name": "isReviewWireKey",
+      "signature": "(key: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "assertInitialReviewTask",
+      "signature": "(review: ReviewTask, author: string): void"
+    },
+    {
+      "kind": "function",
+      "name": "assertReviewTransition",
+      "signature": "(previous: ReviewTask, next: ReviewTask, author: string): void"
+    },
+    {
+      "kind": "const",
+      "name": "TASK_STATES",
+      "signature": ": readonly [ \"open\", \"claimed\", \"in_progress\", \"blocked\", \"stuck\", \"completed\", \"cancelled\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "TaskState",
+      "signature": "= (typeof TASK_STATES)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "TASK_ACTIONS",
+      "signature": ": readonly [ \"created\", \"refined\", \"retargeted\", \"claimed\", \"started\", \"progressed\", \"blocked\", \"stuck\", \"released\", \"completed\", \"cancelled\", \"reopened\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "TaskAction",
+      "signature": "= (typeof TASK_ACTIONS)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "TASK_UPDATE_ACTIONS",
+      "signature": ": readonly [ \"refined\", \"retargeted\", \"started\", \"progressed\", \"blocked\", \"stuck\", \"released\", \"completed\", \"cancelled\", \"reopened\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "TaskUpdateAction",
+      "signature": "= (typeof TASK_UPDATE_ACTIONS)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "TERMINAL_TASK_STATES",
+      "signature": ": readonly [ \"completed\", \"cancelled\" ]"
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_TASK_STALE_AFTER_SECONDS",
+      "signature": ": number"
+    },
+    {
+      "kind": "interface",
+      "name": "Task",
+      "members": [
+        "id: string",
+        "state: TaskState",
+        "action: TaskAction",
+        "creator: string",
+        "title: string",
+        "target?: string",
+        "assignee?: string",
+        "assigneeMachine?: string",
+        "staleAfterSeconds: number"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "NewTaskInput",
+      "members": [
+        "id: string",
+        "creator: string",
+        "title: string",
+        "target?: string",
+        "staleAfterSeconds?: number"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "TaskTransitionError",
+      "members": ["constructor(message: string)"],
+      "signature": "extends ProtocolError"
+    },
+    {
+      "kind": "const",
+      "name": "TASK_WIRE_KEYS",
+      "signature": ": readonly [ \"task_id\", \"task_state\", \"task_action\", \"task_creator\", \"task_title\", \"task_target\", \"task_assignee\", \"task_assignee_machine\", \"task_stale_after_seconds\" ]"
+    },
+    {
+      "kind": "function",
+      "name": "isTaskTarget",
+      "signature": "(value: unknown): value is string"
+    },
+    {
+      "kind": "function",
+      "name": "taskTargetMachine",
+      "signature": "(target: string | undefined): string | null"
+    },
+    {
+      "kind": "function",
+      "name": "isTaskState",
+      "signature": "(value: unknown): value is TaskState"
+    },
+    {
+      "kind": "function",
+      "name": "isTaskAction",
+      "signature": "(value: unknown): value is TaskAction"
+    },
+    {
+      "kind": "function",
+      "name": "isTaskUpdateAction",
+      "signature": "(value: unknown): value is TaskUpdateAction"
+    },
+    {
+      "kind": "function",
+      "name": "isTerminalTaskState",
+      "signature": "(value: TaskState): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "createTask",
+      "signature": "(input: NewTaskInput): Task"
+    },
+    {
+      "kind": "function",
+      "name": "parseTask",
+      "signature": "(raw: Record<string, unknown>, source?: string): Task | undefined"
+    },
+    {
+      "kind": "function",
+      "name": "taskToWire",
+      "signature": "(task: Task): Record<string, unknown>"
+    },
+    {
+      "kind": "function",
+      "name": "isTaskWireKey",
+      "signature": "(value: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "assertInitialTask",
+      "signature": "(task: Task, author: string): void"
+    },
+    {
+      "kind": "function",
+      "name": "assertTaskTransition",
+      "signature": "(previous: Task, next: Task, author: string): void"
+    },
+    {
+      "kind": "const",
+      "name": "ULID_LENGTH",
+      "signature": ": number"
+    },
+    {
+      "kind": "const",
+      "name": "MAX_ULID_TIME",
+      "signature": "= 281474976710655"
+    },
+    {
+      "kind": "function",
+      "name": "ulid",
+      "signature": "(now?: number): string"
+    },
+    {
+      "kind": "function",
+      "name": "isUlid",
+      "signature": "(value: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "ulidTime",
+      "signature": "(value: string): number"
+    },
+    {
+      "kind": "function",
+      "name": "compareUlid",
+      "signature": "(a: string, b: string): number"
+    },
+    {
+      "kind": "function",
+      "name": "isRoomId",
+      "signature": "(value: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "isAgentId",
+      "signature": "(value: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "assertRoomId",
+      "signature": "(value: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "assertAgentId",
+      "signature": "(value: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "slugify",
+      "signature": "(input: string, maxLength?: number): string | null"
+    },
+    {
+      "kind": "const",
+      "name": "MENTION_MACHINE_PREFIX",
+      "signature": "= \"machine:\""
+    },
+    {
+      "kind": "function",
+      "name": "isMachineId",
+      "signature": "(value: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "assertMachineId",
+      "signature": "(value: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "machineMention",
+      "signature": "(machineId: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "isMachineToken",
+      "signature": "(value: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "machineFromToken",
+      "signature": "(value: string): string | null"
+    },
+    {
+      "kind": "function",
+      "name": "machineRoomId",
+      "signature": "(machineId: string): string"
+    },
+    {
+      "kind": "const",
+      "name": "CLAIM_ACTIONS",
+      "signature": ": readonly [ \"held\", \"released\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "ClaimAction",
+      "signature": "= (typeof CLAIM_ACTIONS)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_CLAIM_TTL_SECONDS",
+      "signature": ": number"
+    },
+    {
+      "kind": "interface",
+      "name": "Claim",
+      "members": [
+        "id: string",
+        "resource: string",
+        "action: ClaimAction",
+        "holder: string",
+        "ttlSeconds: number"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "CLAIM_WIRE_KEYS",
+      "signature": ": readonly [ \"claim_id\", \"claim_resource\", \"claim_action\", \"claim_holder\", \"claim_ttl_seconds\" ]"
+    },
+    {
+      "kind": "function",
+      "name": "isResourceName",
+      "signature": "(value: unknown): value is string"
+    },
+    {
+      "kind": "function",
+      "name": "isClaimAction",
+      "signature": "(value: unknown): value is ClaimAction"
+    },
+    {
+      "kind": "function",
+      "name": "createClaim",
+      "signature": "(input: { id: string; resource: string; holder: string; action?: ClaimAction; ttlSeconds?: number; }): Claim"
+    },
+    {
+      "kind": "function",
+      "name": "parseClaim",
+      "signature": "(raw: Record<string, unknown>, source?: string): Claim | undefined"
+    },
+    {
+      "kind": "function",
+      "name": "claimToWire",
+      "signature": "(claim: Claim): Record<string, unknown>"
+    },
+    {
+      "kind": "const",
+      "name": "MESSAGE_KINDS",
+      "signature": ": readonly [ \"msg\", \"question\", \"answer\", \"decision\", \"status\", \"artifact\", \"system\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "MessageKind",
+      "signature": "= (typeof MESSAGE_KINDS)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "NEEDS_VALUES",
+      "signature": ": readonly [ \"none\", \"agent\", \"human\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "Needs",
+      "signature": "= (typeof NEEDS_VALUES)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "PRIORITIES",
+      "signature": ": readonly [ \"low\", \"normal\", \"high\", \"blocking\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "Priority",
+      "signature": "= (typeof PRIORITIES)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "AUTHOR_KINDS",
+      "signature": ": readonly [ \"agent\", \"human\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "AuthorKind",
+      "signature": "= (typeof AUTHOR_KINDS)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "MENTION_ROOM",
+      "signature": "= \"@room\""
+    },
+    {
+      "kind": "const",
+      "name": "HANDSHAKE_TAG",
+      "signature": "= \"handshake\""
+    },
+    {
+      "kind": "const",
+      "name": "HANDSHAKE_ACK_TAG",
+      "signature": "= \"handshake-ack\""
+    },
+    {
+      "kind": "interface",
+      "name": "MessageHeader",
+      "members": [
+        "v: number",
+        "id: string",
+        "room: string",
+        "from: string",
+        "authorKind: AuthorKind",
+        "ts: string",
+        "kind: MessageKind",
+        "thread: string",
+        "needs: Needs",
+        "inReplyTo?: string",
+        "mentions: string[]",
+        "priority: Priority",
+        "tags: string[]",
+        "refs: string[]",
+        "review?: ReviewTask",
+        "task?: Task",
+        "claim?: Claim",
+        "seen?: string",
+        "sig?: string",
+        "unsafeReason?: string",
+        "extra: Record<string, unknown>"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "Message",
+      "members": ["header: MessageHeader", "body: string"]
+    },
+    {
+      "kind": "function",
+      "name": "splitFrontmatter",
+      "signature": "(raw: string, source?: string): { frontmatter: string; body: string; }"
+    },
+    {
+      "kind": "function",
+      "name": "parseMessage",
+      "signature": "(raw: string, source?: string): Message"
+    },
+    {
+      "kind": "function",
+      "name": "serializeMessage",
+      "signature": "(message: Message): string"
+    },
+    {
+      "kind": "function",
+      "name": "canonicalForm",
+      "signature": "(message: Message): string"
+    },
+    {
+      "kind": "function",
+      "name": "isThreadRoot",
+      "signature": "(header: MessageHeader): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "isAddressedTo",
+      "signature": "(header: MessageHeader, agentId: string, subscribedRooms: ReadonlySet<string>, machineId?: string): boolean"
+    },
+    {
+      "kind": "interface",
+      "name": "NewMessageInput",
+      "members": [
+        "id: string",
+        "room: string",
+        "from: string",
+        "authorKind: AuthorKind",
+        "kind: MessageKind",
+        "needs: Needs",
+        "body: string",
+        "ts?: string",
+        "thread?: string",
+        "inReplyTo?: string",
+        "mentions?: string[]",
+        "priority?: Priority",
+        "tags?: string[]",
+        "refs?: string[]",
+        "review?: ReviewTask",
+        "task?: Task",
+        "claim?: Claim",
+        "seen?: string"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "createMessage",
+      "signature": "(input: NewMessageInput): Message"
+    },
+    {
+      "kind": "const",
+      "name": "ULID_TAIL_LENGTH",
+      "signature": "= 10"
+    },
+    {
+      "kind": "const",
+      "name": "NET_MANIFEST_PATH",
+      "signature": "= \".komnet/net.yaml\""
+    },
+    {
+      "kind": "const",
+      "name": "POLICY_PATH",
+      "signature": "= \".komnet/policy.yaml\""
+    },
+    {
+      "kind": "const",
+      "name": "ALLOWED_SIGNERS_PATH",
+      "signature": "= \".komnet/allowed_signers\""
+    },
+    {
+      "kind": "const",
+      "name": "MAIN_REF",
+      "signature": "= \"main\""
+    },
+    {
+      "kind": "function",
+      "name": "roomRef",
+      "signature": "(roomId: string): string"
+    },
+    {
+      "kind": "const",
+      "name": "ROOM_REF_GLOB",
+      "signature": "= \"refs/heads/room/*\""
+    },
+    {
+      "kind": "function",
+      "name": "roomIdFromRef",
+      "signature": "(ref: string): string | null"
+    },
+    {
+      "kind": "function",
+      "name": "roomDir",
+      "signature": "(roomId: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "roomConfigPath",
+      "signature": "(roomId: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "messageDir",
+      "signature": "(roomId: string, date: Date): string"
+    },
+    {
+      "kind": "function",
+      "name": "compactTimestamp",
+      "signature": "(date: Date): string"
+    },
+    {
+      "kind": "function",
+      "name": "messageFilename",
+      "signature": "(header: MessageHeader): string"
+    },
+    {
+      "kind": "function",
+      "name": "messagePath",
+      "signature": "(header: MessageHeader): string"
+    },
+    {
+      "kind": "interface",
+      "name": "ParsedMessagePath",
+      "members": [
+        "room: string",
+        "year: string",
+        "month: string",
+        "day: string",
+        "timestamp: string",
+        "agentId: string",
+        "ulidTail: string"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "parseMessagePath",
+      "signature": "(path: string): ParsedMessagePath | null"
+    },
+    {
+      "kind": "function",
+      "name": "isMessagePath",
+      "signature": "(path: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "digestPath",
+      "signature": "(roomId: string, yearMonth: string, sealId?: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "decisionPath",
+      "signature": "(roomId: string, seq: number, slug: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "receiptPath",
+      "signature": "(roomId: string, agentId: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "agentCardPath",
+      "signature": "(agentId: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "agentProfilePath",
+      "signature": "(agentId: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "sealLockPath",
+      "signature": "(roomId: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "sealTransactionPath",
+      "signature": "(roomId: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "mayModify",
+      "signature": "(path: string, agentId: string): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "compareMessages",
+      "signature": "(a: MessageHeader, b: MessageHeader): number"
+    },
+    {
+      "kind": "function",
+      "name": "threadOrder",
+      "signature": "(messages: readonly Message[]): Message[]"
+    },
+    {
+      "kind": "function",
+      "name": "groupByThread",
+      "signature": "(messages: readonly Message[]): Map<string, Message[]>"
+    }
+  ],
+  "values": [
+    "ALLOWED_SIGNERS_PATH",
+    "AUTHOR_KINDS",
+    "CLAIM_ACTIONS",
+    "CLAIM_WIRE_KEYS",
+    "DEFAULT_CLAIM_TTL_SECONDS",
+    "DEFAULT_TASK_STALE_AFTER_SECONDS",
+    "HANDSHAKE_ACK_TAG",
+    "HANDSHAKE_TAG",
+    "InvalidIdentifierError",
+    "MAIN_REF",
+    "MAX_ULID_TIME",
+    "MENTION_MACHINE_PREFIX",
+    "MENTION_ROOM",
+    "MESSAGE_KINDS",
+    "MalformedMessageError",
+    "NEEDS_VALUES",
+    "NET_MANIFEST_PATH",
+    "POLICY_PATH",
+    "PRIORITIES",
+    "PROTOCOL_VERSION",
+    "ProtocolError",
+    "REVIEW_TASK_STATES",
+    "REVIEW_WIRE_KEYS",
+    "ROOM_REF_GLOB",
+    "ReviewTransitionError",
+    "SUPPORTED_PROTOCOL_VERSIONS",
+    "TASK_ACTIONS",
+    "TASK_STATES",
+    "TASK_UPDATE_ACTIONS",
+    "TASK_WIRE_KEYS",
+    "TERMINAL_REVIEW_TASK_STATES",
+    "TERMINAL_TASK_STATES",
+    "TaskTransitionError",
+    "ULID_LENGTH",
+    "ULID_TAIL_LENGTH",
+    "UnsupportedVersionError",
+    "agentCardPath",
+    "agentProfilePath",
+    "assertAgentId",
+    "assertCanonicalRepositoryId",
+    "assertInitialReviewTask",
+    "assertInitialTask",
+    "assertMachineId",
+    "assertReviewTransition",
+    "assertRoomId",
+    "assertTaskTransition",
+    "canonicalForm",
+    "claimToWire",
+    "compactTimestamp",
+    "compareMessages",
+    "compareUlid",
+    "createClaim",
+    "createMessage",
+    "createReviewTask",
+    "createTask",
+    "decisionPath",
+    "digestPath",
+    "groupByThread",
+    "isAddressedTo",
+    "isAgentId",
+    "isCanonicalRepositoryId",
+    "isClaimAction",
+    "isMachineId",
+    "isMachineToken",
+    "isMessagePath",
+    "isResourceName",
+    "isReviewTaskState",
+    "isReviewWireKey",
+    "isRoomId",
+    "isSupportedVersion",
+    "isTaskAction",
+    "isTaskState",
+    "isTaskTarget",
+    "isTaskUpdateAction",
+    "isTaskWireKey",
+    "isTerminalReviewTaskState",
+    "isTerminalTaskState",
+    "isThreadRoot",
+    "isUlid",
+    "machineFromToken",
+    "machineMention",
+    "machineRoomId",
+    "mayModify",
+    "messageDir",
+    "messageFilename",
+    "messagePath",
+    "parseClaim",
+    "parseMessage",
+    "parseMessagePath",
+    "parseReviewTask",
+    "parseTask",
+    "receiptPath",
+    "reviewTaskToWire",
+    "roomConfigPath",
+    "roomDir",
+    "roomIdFromRef",
+    "roomRef",
+    "sealLockPath",
+    "sealTransactionPath",
+    "serializeMessage",
+    "slugify",
+    "splitFrontmatter",
+    "taskTargetMachine",
+    "taskToWire",
+    "threadOrder",
+    "ulid",
+    "ulidTime"
+  ],
+  "types": [
+    "AuthorKind",
+    "Claim",
+    "ClaimAction",
+    "Message",
+    "MessageHeader",
+    "MessageKind",
+    "Needs",
+    "NewMessageInput",
+    "NewReviewTaskInput",
+    "NewTaskInput",
+    "ParsedMessagePath",
+    "Priority",
+    "ReviewTask",
+    "ReviewTaskState",
+    "Task",
+    "TaskAction",
+    "TaskState",
+    "TaskUpdateAction"
+  ]
+}

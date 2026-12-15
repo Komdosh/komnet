@@ -4,7 +4,9 @@
 
 ## Checklist
 
-- [ ] `pnpm verify` is green (fmt, lint, build, test)
+- [ ] `cargo xtask verify-native` passes with the pinned Rust compiler and Git 2.42+
+- [ ] `cargo xtask verify` passes for the complete workspace
+- [ ] For npm changes, `cargo xtask npm` and `cargo xtask registry dist-bin/npm` pass
 - [ ] Docs updated in this PR — a documented-but-missing command is a defect, because in an AI-first tool the help text _is_ the API
 - [ ] For a bug fix: a failing test came first
 

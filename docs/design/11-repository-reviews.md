@@ -43,13 +43,13 @@ interrupting the person. The reviewer reports; the requester closes.
 ## 2. Shared contract
 
 Each task is a sequence of ordinary immutable messages. The current state is a projection of
-the valid event chain; SQLite only caches that projection.
+the valid event chain. The engine reduces these events from the room log.
 
 | Data                   | Producer     | Consumers             | Contract                                                       |
 | ---------------------- | ------------ | --------------------- | -------------------------------------------------------------- |
 | task id                | requester    | both agents, sealer   | stable ULID                                                    |
 | requester and reviewer | requester    | router, state reducer | immutable, distinct agent ids                                  |
-| repository             | requester    | reviewer resolver     | canonical `host/owner/repo`, never a path or clone URL         |
+| repository             | requester    | reviewer              | canonical `host/owner/repo`, never a path or clone URL         |
 | base and head          | requester    | reviewer              | immutable full 40- or 64-hex git object ids                    |
 | scope                  | requester    | reviewer              | optional repository-relative paths; empty means the whole repo |
 | deadline               | requester    | local notifier        | optional UTC timestamp; expiry still needs an explicit event   |
@@ -113,9 +113,10 @@ valid child in protocol order, surfaces other siblings as invalid events, and co
 the winning chain. A conflict is evidence to inspect, not a reason to freeze the task forever.
 
 The room `reply_budget` bounds repeated `discussing` events for one review. Request, claim,
-progress, and report events do not consume that allowance. At the limit, the proposed
-discussion is retained as `needs_human` with the `reply-budget` tag. A human-relayed message
-resets the cooperative budget; it does not cryptographically prove human presence.
+progress, and report events do not consume that allowance. A discussion that would reach the limit is
+refused before commit. The previous state stands. Ask for a human reply in
+the same thread to reset the budget. A separate `needs_human` transition is an
+explicit request for a human decision.
 
 ## 5. Compaction
 

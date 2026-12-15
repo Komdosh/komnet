@@ -7,27 +7,29 @@ most importantly — **the invariants that must not break**.
 
 ## Setup
 
-Requires **Node 24+** (for native TypeScript execution and built-in `node:sqlite`),
-**pnpm**, and **git 2.42+** (`worktree add --orphan`).
+Use Git 2.42+ for orphan worktrees, a C compiler and linker for bundled SQLite,
+OpenSSH, and ShellCheck. On macOS install the command line developer tools.
+Rustup reads [rust-toolchain.toml](rust-toolchain.toml) and selects Rust 1.93.1,
+rustfmt, and Clippy. Keep [Cargo.lock](Cargo.lock) under version control.
 
 ```console
-pnpm install
-pnpm build          # tsc --build (TypeScript 7 native compiler)
-pnpm test           # builds first, then node --test
-pnpm verify         # fmt + lint + build + test — this is the CI gate
+cargo build --locked -p komnet-cli --bin komnet
+./target/debug/komnet --help
+cargo xtask verify-native
+cargo xtask package
 ```
 
-`pnpm verify` must be green before you open a PR. There is no separate lint config to learn:
-prettier and oxlint are wired into the same command.
+`cargo xtask verify-native` checks formatting, Clippy, versions, changelog, links,
+the Git index, and the installer. It builds the release executable, checks native
+dependencies, builds API documentation, runs the test suite except the npm binding
+crate, and validates [the case ledger](tasks/cases.csv). It leaves the executable
+and test log in `dist-bin/`. The native gate works without Node.js.
 
-To build the self-contained binary (embeds its own Node):
-
-```console
-pnpm binary         # → dist-bin/komnet
-```
-
-If your `node` is a Homebrew or distro build, the script will notice it cannot host a SEA
-blob and fetch an official Node runtime to use as the base. That is expected, not a fault.
+Use `cargo xtask verify` for the workspace including `komnet-node`. To test the
+npm distribution, also install Node.js 24+ and npm and run `cargo xtask npm`.
+This builds and packs the five public libraries and the host platform package
+under `dist-bin/npm/`. Test installed tarballs in an isolated project with optional
+dependencies enabled. See [Distribution](docs/design/10-distribution.md).
 
 ---
 
@@ -38,21 +40,20 @@ and breaking one produces a bug that is very hard to trace back.
 
 ### 1. Append-only writes
 
-> An agent may only **create** files. The only files it may modify are its own agent card
-> and its own read receipts.
+> An agent may only **create** files. The only files it may modify are its own agent card,
+> its own profile, and its own read receipts.
 
-This is what makes `git pull --rebase` structurally unable to conflict, which is why there
-is no merge-resolution logic anywhere in the codebase. If you find yourself wanting to edit
-an existing message, the answer is a new message that references it.
+Every message has a unique path. Concurrent senders can rebase ordinary additions
+without a file conflict. To correct a message, append a new message that references it.
 
 Sealing is the single exception, and it holds a distributed lock. See
 [ADR 0004](docs/adr/0004-append-only-immutable-messages.md).
 
 ### 2. komnet never spawns an agent session
 
-No `claude -p`, no `codex exec`, no headless invocation of anything, by default. Coding
-agents run on interactive subscription plans; spawning them spends money the user did not
-agree to and runs agents nobody is watching.
+Keep automatic activation off by default. A local operator can configure a
+rate-limited command in `policy.yaml`. A message or shared room configuration must
+never supply an executable or its arguments.
 
 Work is **staged** into an inbox and drained by a live agent. If a feature seems to need
 "just run the agent to…", it needs redesigning. See
@@ -72,11 +73,14 @@ Git history is permanent, so a leaked credential can only be rotated, not recall
 finding **never carries the matched value** — not in errors, not in logs. There is a test
 asserting the scanner does not leak secrets into its own output. Keep it passing.
 
-### 5. `state.db` is a cache, never a source of truth
+### 5. Preserve local evidence and the outbox
 
-Every row is derivable from git. Deleting the file must lose nothing. If you add a column,
-bump `SCHEMA_VERSION` — the schema mismatch path **discards and rebuilds** rather than
-migrating, and that is deliberate.
+Git records shared messages. The per-network SQLite database also holds local view
+and completion state. Preserve schema 3 and the existing file layout. A deliberate
+schema change must account for the mismatch path, which rebuilds the inbox and
+cursors and can redeliver completed work. Preserve private approvals and unpushed
+room and record commits through every recovery path. See
+[ADR 0026](docs/adr/0026-exact-inbox-completion-and-read-evidence.md).
 
 ### 6. Protocol changes need a spec update
 
@@ -85,30 +89,35 @@ the protocol version, and readers must preserve unknown fields verbatim
 ([ADR 0007](docs/adr/0007-forward-compatibility.md)). Anything a version-1 peer cannot safely
 ignore does bump it, and needs an ADR.
 
-### 7. Erasable syntax only
+### 7. Keep the engine in Rust
 
-Node's type stripping forbids `enum`, `namespace`, and parameter properties. Enforced by
-`erasableSyntaxOnly` in `tsconfig.base.json`. Use `as const` objects with string-literal
-union types instead — the codebase does this consistently.
+The CLI, MCP server, daemon, and library consumers share one implementation.
+Keep npm interoperability in `crates/node` and package generation in `xtask`.
+Generate declarations and shims during packaging. `cargo xtask cutover` reads
+the **Git index**, including staged files, for retired sources and bundled artifacts.
 
 ---
 
 ## Tests
 
-The suite drives **real git** against temporary repositories. That is intentional: the whole
-design rests on claims about git's behaviour, and mocking git would test our beliefs about
-it rather than the thing itself.
+Use disposable homes and real Git remotes. The CLI integration tests start a
+compiled executable. Check that the selected test count is positive and the
+expected test names ran.
 
-Two tests are load-bearing and should be understood before changing the transport:
+```console
+cargo test --locked -p komnet-core --test exchange k156_converge
+cargo test --locked -p komnet-core --test migration
+cargo test --locked -p komnet-cli --test cli k003_real_delivery
+cargo test --locked -p komnet-cli --test daemon
+cargo test --locked -p komnet-cli --test mcp
+```
 
-- **concurrent-push convergence** (`packages/core/test`) — two clones write from the same base commit; the loser rebases and both messages survive.
-- **the full two-agent conversation** (`packages/cli/test`) — spawns the real built binary and runs init → room → ask → sync → inbox → answer.
-
-Note that CLI tests **spawn the binary** rather than calling `run()` in-process. Capturing
-stdout by replacing `process.stdout.write` also swallows the test reporter's own output,
-which silently reduced 17 tests to 1 before this was fixed.
-
-For a bug fix: write the failing test first, then the minimal fix.
+Verify independent writers from the same commit, inbox delivery to a different
+agent, reconnect after a failed push, daemon operation with the editor closed,
+and a stdio handshake with only JSON-RPC on stdout. Exercise a regression
+against the affected behavior before fixing it. For changes to the protocol,
+cache, or Git layout, include upgrade and rollback cases in
+[the compatibility suite](tests/compat).
 
 ---
 
@@ -134,7 +143,7 @@ Two deliberate refusals in that table:
 - **Non-releasable types release nothing.** An npm publish is permanent, so a README fix must never burn a version number.
 - **A breaking change stops the pipeline** rather than shipping as a patch. A patch is the one thing users assume is safe to take, so labelling a breaking change as one would actively mislead.
 
-`node scripts/release-version.mjs --check` shows exactly what the next push would do.
+Run `cargo xtask version --check` with the full tag history available.
 
 The body still matters:
 
@@ -152,49 +161,31 @@ its keep in two years.
 
 ## Releasing
 
-**Patch releases are automatic.** Land a `feat:` or `fix:` on `main` and the pipeline bumps
-the patch, rewrites the changelog, tags, builds four platform binaries, and publishes to
-GitHub Releases and npm.
+Write the user-visible change under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+Include any required restart and recovery steps. The release tooling promotes that
+entry and updates the comparison links. A changeset that only updates a workflow
+or installer may still need a user-facing note.
 
-**Minor and major releases are manual** — run **Auto Release → Run workflow** with an
-explicit `version`. That is also the only way to cut the **first** release, since there is no
-tag history to infer from.
+```console
+cargo xtask version --check
+cargo xtask version --verify
+cargo xtask version --notes
+```
 
-The pieces, for when it misbehaves:
-
-- `scripts/release-version.mjs --check` — what the next push would release, as JSON.
-- `scripts/release-version.mjs --verify` — assert every version site agrees. The release guard runs this, so drift fails the release rather than shipping a binary that lies about its version.
-- **Auto Release → Run workflow** with `dry_run` — decide and run the full gate without tagging or publishing.
-
-Two properties worth knowing:
-
-- The gate (`fmt`, `lint`, `build`, `test`) runs **after** the version bump, against the tree that will actually be tagged. Verifying the pre-bump tree would be verifying the wrong thing.
-- The release workflow is `workflow_call`-able and the auto-release job calls it directly. A tag pushed with `GITHUB_TOKEN` does **not** trigger workflows, so a tag-triggered release would silently never run — and there is exactly one release path rather than two that can drift.
-
-### npm
-
-Publishing to npm needs an `NPM_TOKEN` secret on the **`publishing` environment** (an
-**automation** token, so it works with 2FA). The `npm` job declares that environment; without
-the declaration `secrets.NPM_TOKEN` resolves to an empty string and the job reports success
-having published nothing.
-
-The five packages publish in dependency order — `protocol → core → daemon → mcp → komnet` —
-because a package cannot resolve on the registry until everything it depends on is already
-there. `pnpm pack` does the packing (it rewrites `workspace:*` to real versions, which npm
-cannot do) and `npm publish` uploads the tarball (it can attach provenance). Already-published
-versions are skipped, so re-running a release is safe.
+The version decision uses the commits since the last release tag. The release
+workflow applies the selected version to a candidate tree, verifies that tree,
+and assembles four platform archives from the same revision. A dry run must
+leave tags and registries unchanged. Use the manual version input for the first
+Rust release and for minor or major releases. See the [release checklist](tasks/release.md)
+for release controls, validation and recovery.
 
 ### npm
 
-Publishing to npm needs an `NPM_TOKEN` repository secret (an **automation** token, so it
-works with 2FA enabled). Without it the workflow logs a warning and still publishes the
-GitHub release, so the two channels are independent.
-
-The five packages publish in dependency order — `protocol → core → daemon → mcp → komnet` —
-because a package cannot resolve on the registry until everything it depends on is already
-there. `pnpm pack` does the packing (it rewrites `workspace:*` to real versions, which npm
-cannot do) and `npm publish` uploads the tarball (it can attach provenance). Already-published
-versions are skipped, so re-running a release is safe.
+The platform packages supply the executable and native bindings. Publish these
+before the public packages in dependency order, `@komnet/protocol`,
+`@komnet/core`, `@komnet/daemon`, `@komnet/mcp`, and `komnet`. Keep versions
+aligned. Verify the integrity of existing artifacts before resuming a partial
+publication, and test the installed packages before promoting the default tag.
 
 ## Reporting security issues
 

@@ -1,0 +1,18 @@
+[package]
+name = "komnet-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[dependencies]
+komnet-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+komnet-daemon.workspace = true
+libc.workspace = true
+komnet-protocol.workspace = true

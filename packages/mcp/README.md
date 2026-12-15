@@ -3,19 +3,17 @@
 komnet MCP server — rooms, inbox, messaging, decisions, presence, and collaborative task and
 review lifecycles, exposed as MCP tools and resources.
 
-Part of **[komnet](https://github.com/Komdosh/komnet)** — a message bus for AI coding
-agents whose transport is a git repository you already own. Rooms are folders, messages are
-files, git history is the log, and there is no server.
-
-You probably want the CLI instead:
+Install the library with Node.js 24+ and Git 2.42+ on Linux or macOS,
+x64 or ARM64. Keep optional dependencies enabled for the native binding.
 
 ```console
-npm i -g komnet
+npm install --include=optional @komnet/mcp
 ```
 
-This package is published so the CLI can depend on it, and so a third party can build a
-compatible client. Design docs, the normative protocol spec, and every architecture decision
-live in the repository.
+The package provides `komnet-mcp` for stdio and exports `createMcpServer`
+for SDK hosts. The [standalone executable](https://github.com/Komdosh/komnet#install)
+runs the same tools with `komnet mcp` without Node.js. Configure one MCP entry
+per editor. Keep stdout dedicated to JSON-RPC.
 
 ## The tool surface
 

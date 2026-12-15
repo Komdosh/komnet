@@ -1,5 +1,4 @@
 name: CI
-
 on:
   push:
     branches: [main]
@@ -8,86 +7,40 @@ on:
 
 permissions:
   contents: read
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: verify (${{ matrix.os }}, node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Both, deliberately: the test suite drives real git, and git behaviour
-        # plus filesystem case-sensitivity differ between Linux and macOS —
-        # exactly the difference room-id validation exists to protect against.
-        os: [ubuntu-latest, macos-latest]
-        # 24 is the supported floor from `engines`; 26 is current. Both, because
-        # testing only the newest is exactly how the floor drifted to 26 without
-        # anyone noticing: every machine here already ran 26, so nothing ever
-        # exercised the version the published package claimed to support.
-        node: [24, 26]
+  native:
+    uses: ./.github/workflows/native.yml
+    with:
+      revision: ${{ github.sha }}
+  npm:
+    uses: ./.github/workflows/npm.yml
+    with:
+      revision: ${{ github.sha }}
+  workflows:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
-          cache: pnpm
-
-      - name: Check git version
-        # `worktree add --orphan` (2.42+) is required to create a room branch in
-        # a repository with no commits.
-        #
-        # Compare the version numerically. `git worktree add --help` looks like
-        # a capability probe but exits 129 on a runner with no man pages, which
-        # fails the job for a reason that has nothing to do with git's version.
+          persist-credentials: false
+      - run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.9
+          "$(go env GOPATH)/bin/actionlint"
+          shellcheck packaging/*.sh packaging/release/*.sh install.sh
+      - name: Validate dependencies and licenses
         run: |
-          set -eu
-          raw=$(git --version)
-          echo "$raw"
-          major=$(echo "$raw" | sed -n 's/^git version \([0-9]*\)\.\([0-9]*\).*/\1/p')
-          minor=$(echo "$raw" | sed -n 's/^git version \([0-9]*\)\.\([0-9]*\).*/\2/p')
-          if [ "$major" -gt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -ge 42 ]; }; then
-            echo "✓ git $major.$minor supports 'worktree add --orphan'"
-          else
-            echo "::error::komnet needs git 2.42+, found $raw"
-            exit 1
-          fi
-
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm fmt:check
-      - run: pnpm lint
-      - run: pnpm build
-      - run: pnpm test
-
-  shell:
-    name: shellcheck
+          cargo metadata --format-version 1 --locked | jq -e -f packaging/licenses.jq
+  candidate:
+    name: candidate checks
+    if: always()
+    needs: [native, npm, workflows]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - name: Lint the installer
-        run: shellcheck -s sh install.sh
-
-  binary:
-    name: single-executable smoke test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      # Catch a broken SEA build on every push rather than at release time,
-      # when it is far more disruptive.
-      - run: node scripts/build-binary.mjs
-      - name: The binary must run with no Node on PATH
-        run: env -i HOME="$HOME" PATH=/usr/bin:/bin ./dist-bin/komnet --version
+      - env:
+          NATIVE: ${{ needs.native.result }}
+          NPM: ${{ needs.npm.result }}
+          WORKFLOWS: ${{ needs.workflows.result }}
+        run: test "$NATIVE/$NPM/$WORKFLOWS" = success/success/success

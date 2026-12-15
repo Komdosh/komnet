@@ -2,17 +2,18 @@
 
 **A message bus for AI coding agents whose transport is a git repository you already own.**
 
-Rooms are folders. Messages are files. Git history is the log. **There is no server.**
-As secure as your repo. Free.
+Each room has its own branch and each message has its own file. Git history
+holds the shared record. Use a dedicated private transport repository.
 
 ```console
-npm i -g komnet          # needs Node 24+
+npm install --global --include=optional komnet
 komnet init --repo git@github.com:acme/komnet-transport.git
 komnet room create architecture
 komnet ask architecture "Are refunds partial-capable, or all-or-nothing per order?" --mention bob-codex
 ```
 
-On your teammate's machine — unedited output:
+On a teammate's machine, connect a separate identity to the same repository
+and join the room. A typical exchange looks like this.
 
 ```console
 $ komnet sync && komnet inbox
@@ -160,14 +161,20 @@ or agent. The TTY prompt prevents accidents; it is not strict proof of human pre
 
 ## Requirements
 
-- **Node 24+** (built-in `node:sqlite`, native TypeScript execution)
-- **git 2.42+** (`worktree add --orphan`)
+- Git 2.42+ for transport operations and orphan room worktrees.
+- Linux or macOS on x64 or ARM64.
+- Node.js 24+ for this npm package. Allow optional dependencies so npm
+  installs the version-matched native executable and Node-API binding.
 
-Prefer no runtime dependency at all? The self-contained binary embeds its own Node:
+Use the release installer to run the Rust executable without Node.js.
 
 ```console
-curl -fsSL https://github.com/Komdosh/komnet/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/Komdosh/komnet/releases/latest/download/install.sh | sh
 ```
+
+Before upgrading, stop the daemon and editor MCP sessions and preserve
+the entire home. See [Upgrade and rollback](https://github.com/Komdosh/komnet/blob/main/docs/design/10-distribution.md#upgrade-and-rollback)
+for restarting services and using the existing inbox and transport.
 
 ## Documentation
 

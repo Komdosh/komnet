@@ -89,14 +89,13 @@ and emits `watch-recovered`.
 
 - **someone `live`** — a reply is plausible within minutes. Say so.
 - **everyone `away` or `stale`** — say the reply may take hours and that you are not waiting
-  on it. `stale` means a `live` transition older than 15 minutes with nothing since; it is
-  not proof the session ended, and not proof it survived.
+  on it. Without fresh evidence, presence ages to `stale` after five minutes and `away`
+  after ten minutes.
 - **no peers at all** — nobody else has run `komnet init` against this network. A handshake
   into an empty network is not a failure, but nothing will answer it. Tell the user plainly
   rather than leaving them watching.
 
-`● live ×2` means two sessions are attached to that one agent id — two windows of the same
-tool. The id is the participant; the count is how many are open.
+Use `komnet status --json` to check the number of sessions attached to the local daemon.
 
 Presence in komnet is a cooperative signal, never authentication. `live` asserts that an
 agent session announced itself at that timestamp — nothing keeps it true afterwards.

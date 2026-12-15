@@ -17,8 +17,15 @@ Code's cross-session messaging to push into a running session.
 
 ## Install
 
-Requires the `komnet` CLI and `node` on PATH, and a configured network
-(`komnet init --repo <url>`).
+Install the native `komnet` CLI on PATH and configure a network with `komnet init --repo <url>`.
+The relay uses `komnet gateway watch-inbox`. Set `KOMNET_NETWORK` before starting the relay
+to select a network and `KOMNET_RELAY_POLL_MS` to change the polling fallback.
+
+When upgrading from 2.0.0, update the gateway plugin together with the CLI and restart the
+human-started relay. The old watcher can claim queued requests but misses replies in the
+structured inbox response. Check `komnet inbox --json` for pending replies during the transition.
+Keep the existing `gateway` directory. Project keys, queued requests and pending reply files
+continue to work with the native commands.
 
 Start the gateway session with a stable address:
 
@@ -126,17 +133,17 @@ Check `/list-agents` (or `ListAgents`) to see which of your sessions are reachab
 
 ## Layout
 
-| Path                        | Role                                                                    |
-| --------------------------- | ----------------------------------------------------------------------- |
-| `commands/relay.md`         | `/komnet-gateway:relay` — run this session as the gateway               |
-| `commands/ask.md`           | `/komnet-gateway:ask` — one message out, fire and forget                |
-| `commands/consult.md`       | `/komnet-gateway:consult` — ask, wait within a bound, synthesize        |
-| `skills/relay/SKILL.md`     | Gateway side: routing rules and trust rules                             |
-| `skills/reach-out/SKILL.md` | Client side: when a session may consult the network unprompted, and how |
-| `scripts/watch-inbox.mjs`   | Monitor event source; metadata-only lines, announces its own failures   |
-| `scripts/await-reply.mjs`   | Bounded wait for answers; exit 0 got them, 3 timed out                  |
-| `scripts/preflight.sh`      | Checks komnet, node, network, and the drop directory                    |
-| `hooks/reply-brief.sh`      | `SessionStart`: announces answers waiting for this project              |
+| Path                         | Role                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `commands/relay.md`          | `/komnet-gateway:relay` — run this session as the gateway               |
+| `commands/ask.md`            | `/komnet-gateway:ask` — one message out, fire and forget                |
+| `commands/consult.md`        | `/komnet-gateway:consult` — ask, wait within a bound, synthesize        |
+| `skills/relay/SKILL.md`      | Gateway side: routing rules and trust rules                             |
+| `skills/reach-out/SKILL.md`  | Client side: when a session may consult the network unprompted, and how |
+| `komnet gateway watch-inbox` | Monitor event source; metadata-only lines, announces its own failures   |
+| `komnet gateway await-reply` | Bounded wait for answers; exit 0 got them, 3 timed out                  |
+| `scripts/preflight.sh`       | Checks komnet, network, and the drop directory                          |
+| `hooks/reply-brief.sh`       | `SessionStart`: announces answers waiting for this project              |
 
 State lives under `${KOMNET_HOME:-~/.komnet}/gateway/`: `routes.json` (routing
 table), `requests/` → `claimed/` (queued outbound), and

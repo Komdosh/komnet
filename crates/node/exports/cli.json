@@ -1,0 +1,22 @@
+{
+  "constants": {
+    "VERSION": "@VERSION@"
+  },
+  "symbols": ["run"],
+  "imports": {},
+  "references": {},
+  "definitions": [
+    {
+      "kind": "const",
+      "name": "VERSION",
+      "signature": "= \"@VERSION@\""
+    },
+    {
+      "kind": "function",
+      "name": "run",
+      "signature": "(argv: readonly string[]): Promise<number>"
+    }
+  ],
+  "values": ["VERSION", "run"],
+  "types": []
+}

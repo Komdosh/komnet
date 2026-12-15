@@ -28,20 +28,15 @@ else
   fatal=1
 fi
 
-if command -v node >/dev/null 2>&1; then
-  echo "  node       $(node --version 2>/dev/null)"
-else
-  echo "  node       MISSING — scripts/watch-inbox.mjs needs it. If you installed"
-  echo "             the self-contained komnet binary you may not have node;"
-  echo "             install Node 20+ or run the gateway on a machine that has it."
-  fatal=1
-fi
-
 if [ "$fatal" -eq 0 ]; then
   # `komnet status` already prints identity, rooms, pending counts and daemon
   # state in exactly the shape this report wants, so reuse it verbatim rather
   # than re-deriving it from --json. Non-zero means no network configured here.
-  if status_out=$(komnet status 2>/dev/null); then
+  set -- status
+  if [ -n "${KOMNET_NETWORK:-}" ]; then
+    set -- status --network "$KOMNET_NETWORK"
+  fi
+  if status_out=$(komnet "$@" 2>/dev/null); then
     echo "  network    configured"
     printf '%s\n' "$status_out" | sed 's/^/  /'
   else
@@ -52,7 +47,7 @@ fi
 
 # The request drop directory is the path a local session uses when it cannot
 # reach the gateway over a cross-session socket. Create it now so the watcher
-# can establish an fs.watch on it immediately instead of falling back to polling.
+# can establish a filesystem watch on it immediately instead of falling back to polling.
 if mkdir -p "$GATEWAY_DIR/requests" "$GATEWAY_DIR/claimed" "$GATEWAY_DIR/replies" 2>/dev/null; then
   echo "  drop dir   $GATEWAY_DIR/requests"
 else
@@ -68,6 +63,5 @@ fi
 
 echo "Preflight OK. Remaining checks are session-level and belong to the agent:"
 echo "  1. ListAgents — confirm this session is listed and note its own name."
-echo "  2. Start the daemon if it is not running, so sync stays hot and this"
-echo "     machine's presence reads 'live' to the rest of the network."
+echo "  2. Start the daemon if needed to keep the inbox synchronized."
 exit 0

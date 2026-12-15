@@ -9,17 +9,26 @@
 # so the entrypoint provisions a throwaway local one inside the container. The
 # server that answers is real; the network it answers about is disposable.
 #
-# Self-contained on purpose: no COPY, so it builds from any context. A directory
-# that builds it with the repository root as context gets the same image as one
-# that builds it from this directory.
+# Only an earlier stage supplies the executable, so the build context can be
+# the repository root or this directory. CI substitutes the tested archive.
+ARG KOMNET_SOURCE=published
+FROM debian:trixie-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
 
-FROM node:24-alpine
+FROM runtime AS published
+ARG KOMNET_VERSION=latest
+RUN set -eu; \
+    base=https://github.com/Komdosh/komnet/releases; \
+    if [ "$KOMNET_VERSION" = latest ]; then url="$base/latest/download/install.sh"; \
+    else url="$base/download/v${KOMNET_VERSION#v}/install.sh"; fi; \
+    curl -fsSL "$url" -o /tmp/install.sh; \
+    sh /tmp/install.sh --version "$KOMNET_VERSION" --install-dir /usr/local/bin
 
-# git 2.42+ for `worktree add --orphan`; alpine ships well past that.
-RUN apk add --no-cache git
-
-RUN npm install -g komnet
-
+FROM ${KOMNET_SOURCE} AS source
+FROM runtime
+COPY --from=source --chmod=755 /usr/local/bin/komnet /usr/local/bin/komnet
+RUN komnet --version
 # `komnet init` publishes an agent card, which is a commit, which needs an author.
 ENV GIT_AUTHOR_NAME="komnet introspection" \
     GIT_AUTHOR_EMAIL="introspection@komnet.invalid" \
@@ -40,7 +49,7 @@ RUN printf '%s\n' \
   '  komnet init --repo "$transport" --network introspection --agent introspection-agent >&2' \
   '  komnet room create general --title "General" >&2' \
   'fi' \
-  'exec komnet mcp' \
+  'exec komnet mcp --direct' \
   > /usr/local/bin/entrypoint.sh \
   && chmod +x /usr/local/bin/entrypoint.sh
 

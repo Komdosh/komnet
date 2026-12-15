@@ -1,0 +1,452 @@
+id,work_item,baseline_path,line,suite,test,replacement
+K001,B6,packages/cli/test/cli.test.ts,103,"komnet CLI, end to end",initialises a network on an empty remote,k001_init_empty_remote
+K002,B8,packages/cli/test/cli.test.ts,121,"komnet CLI, end to end",creates a room as an orphan branch carrying only that room,k002_room_orphan
+K003,C4,packages/cli/test/cli.test.ts,145,"komnet CLI, end to end",delivers a message from one agent to another,k003_real_delivery
+K004,C8,packages/cli/test/cli.test.ts,176,"komnet CLI, end to end",refuses needs:human on the ordinary agent path,k004_refuse_agent_human_reply
+K005,C8,packages/cli/test/cli.test.ts,189,"komnet CLI, end to end",refuses --as-human without a terminal as a best-effort workflow check,k005_refuse_human_without_tty
+K006,C8,packages/cli/test/cli.test.ts,203,"komnet CLI, end to end",records a confirmed relay with declared human attribution,k006_confirmed_relay
+K007,C7,packages/cli/test/cli.test.ts,233,"komnet CLI, end to end",threads the answer under the question,k007_answer_thread
+K008,C2,packages/cli/test/cli.test.ts,248,"komnet CLI, end to end",blocks a send containing a credential,k008_scanner_refusal
+K009,C2,packages/cli/test/cli.test.ts,255,"komnet CLI, end to end","allows an explicit override, and records the reason permanently",k009_permanent_override
+K010,E8,packages/cli/test/cli.test.ts,303,"komnet CLI, end to end",reports status and a healthy doctor,k010_status_doctor
+K011,B7,packages/cli/test/cli.test.ts,318,"komnet CLI, end to end",lists both agents from their published cards,k011_cards
+K012,B7,packages/cli/test/cli.test.ts,323,"komnet CLI, end to end",publishes and reads a concise agent profile,k012_profiles
+K013,D6,packages/cli/test/cli.test.ts,369,"komnet CLI, end to end",communicates a guarded repository review lifecycle without touching a workspace,k013_review_lifecycle
+K014,D4,packages/cli/test/cli.test.ts,435,"komnet CLI, end to end","creates, refines, claims, and completes a shared task",k014_task_lifecycle
+K015,D5,packages/cli/test/cli.test.ts,541,"komnet CLI, end to end","reconstructs one task in full, so work can be resumed by another session",k015_task_detail
+K016,D5,packages/cli/test/cli.test.ts,611,"komnet CLI, end to end","leads the session-start brief with work in hand, then the mail",k016_brief_order
+K017,D1,packages/cli/test/cli.test.ts,656,"komnet CLI, end to end",reads and scaffolds policy on a machine that has joined no network,k017_policy
+K018,C6,packages/cli/test/cli.test.ts,689,"komnet CLI, end to end",writes the inbox as plain markdown for agents with no integration,k018_inbox_markdown
+K019,C10,packages/cli/test/cli.test.ts,700,"komnet CLI, end to end",searches the live window of subscribed rooms,k019_live_search
+K020,C10,packages/cli/test/cli.test.ts,715,"komnet CLI, end to end","lists what a room has decided, separately from what it has said",k020_decisions
+K021,C10,packages/cli/test/cli.test.ts,742,"komnet CLI, end to end",reads past the live window from git history,k021_history
+K022,C3,packages/cli/test/cli.test.ts,755,"komnet CLI, end to end",converges when both agents send before either syncs,k022_concurrent_push
+K023,C4,packages/cli/test/cli.test.ts,818,"komnet CLI, polling without a daemon",shows a mentioned agent its message without being told to sync,k023_without_sync
+K024,C3,packages/cli/test/cli.test.ts,842,"komnet CLI, polling without a daemon",does not tell a sender that a registered peer is unknown,k024_no_false_warning
+K025,C3,packages/cli/test/cli.test.ts,853,"komnet CLI, polling without a daemon",names the real problem when a mention will not be delivered,k025_forecast_join
+K026,C12,packages/cli/test/cli.test.ts,889,"komnet CLI, polling without a daemon","marks backlog as pending, and only wakes on arrivals with --new-only",k026_watcher_backlog
+K027,C12,packages/cli/test/cli.test.ts,909,"komnet CLI, polling without a daemon","says so when it could not check, instead of reporting silence",k027_unconfirmed_wait
+K028,C12,packages/cli/test/cli.test.ts,947,"komnet CLI, polling without a daemon",names the network and identity it is actually watching,k028_identity_armed
+K029,C12,packages/cli/test/cli.test.ts,956,"komnet CLI, polling without a daemon",tells a waiting agent about rooms and conversations it is not part of,k029_surroundings
+K030,C9,packages/cli/test/cli.test.ts,1007,"komnet CLI, polling without a daemon","traces one message from stored to answered, per recipient",k030_trace_exact
+K031,C12,packages/cli/test/cli.test.ts,1085,"komnet CLI, polling without a daemon",does not re-list the backlog to a watcher that asked for arrivals,k031_new_only
+K032,B9,packages/cli/test/cli.test.ts,1101,"komnet CLI, polling without a daemon",reads and switches across several transport repos,k032_networks
+K033,C5,packages/cli/test/cli.test.ts,1296,"komnet CLI, polling without a daemon","reports a message the remote refused as queued, not as a failure",k033_offline_queue
+K034,C11,packages/cli/test/cli.test.ts,1358,"komnet CLI, first contact","announces, greets, and hands back the exact command to watch",k034_handshake
+K035,C11,packages/cli/test/cli.test.ts,1381,"komnet CLI, first contact","surfaces the greeting to the peer as a tagged, filterable item",k035_handshake_filter
+K036,C12,packages/cli/test/cli.test.ts,1395,"komnet CLI, first contact","emits one metadata-only line per item, and never a body",k036_metadata_only
+K037,C11,packages/cli/test/cli.test.ts,1413,"komnet CLI, first contact",acks back into the same thread and clears the item,k037_handshake_ack
+K038,C11,packages/cli/test/cli.test.ts,1424,"komnet CLI, first contact",delivers the ack to the thread the opener was watching,k038_handshake_thread
+K039,C12,packages/cli/test/cli.test.ts,1436,"komnet CLI, first contact","emits nothing for a thread with no traffic, rather than everything",k039_thread_filter
+K040,C12,packages/cli/test/cli.test.ts,1445,"komnet CLI, first contact",blocks on --wait and returns as soon as a match arrives,k040_wait_arrival
+K041,C12,packages/cli/test/cli.test.ts,1469,"komnet CLI, first contact","exits 3 on a wait that times out, distinct from a failure",k041_wait_deadline
+K042,C11,packages/cli/test/cli.test.ts,1476,"komnet CLI, first contact",refuses to ack anything that is not an open handshake,k042_handshake_required
+K043,E4,packages/cli/test/cli.test.ts,1487,"komnet CLI, first contact",declares presence away without sending anything,k043_away
+K044,E4,packages/cli/test/cli.test.ts,1496,"komnet CLI, first contact",rejects --live and --away together instead of picking one,k044_conflicting_presence
+K045,B7,packages/cli/test/cli.test.ts,1547,"komnet CLI, several agents on one machine","provisions distinct identities, each with its own home",k045_agent_homes
+K046,B7,packages/cli/test/cli.test.ts,1575,"komnet CLI, several agents on one machine",refuses to reuse an id rather than silently sharing an identity,k046_duplicate_refusal
+K047,C7,packages/cli/test/cli.test.ts,1581,"komnet CLI, several agents on one machine","carries a question, an answer, and a decision between them",k047_local_conversation
+K048,B3,packages/cli/test/cli.test.ts,1629,"komnet CLI, several agents on one machine",refuses to write as a guessed identity when the machine holds several,k048_ambiguous_refusal
+K049,B3,packages/cli/test/cli.test.ts,1690,"komnet CLI, several agents on one machine","acts as the asserted identity, and refuses when it cannot",k049_assert_identity
+K050,E11,packages/cli/test/cli.test.ts,1707,"komnet CLI, several agents on one machine",pins a tool to one agent's home so it cannot inherit the shared identity,k050_setup_agent
+K051,E11,packages/cli/test/cli.test.ts,1727,"komnet CLI, several agents on one machine",preserves an explicit KOMNET_HOME when wiring a workspace,k051_setup_explicit
+K052,E11,packages/cli/test/cli.test.ts,1745,"komnet CLI, several agents on one machine",repairs an existing Codex MCP entry when an agent identity is pinned,k052_codex_repair
+K053,E11,packages/cli/test/cli.test.ts,1817,"komnet CLI, several agents on one machine",refuses to pin a tool to an agent that does not exist,k053_missing_pin
+K054,E11,packages/cli/test/cli.test.ts,1823,"komnet CLI, several agents on one machine",uninstalls standalone Cursor wiring without touching other servers,k054_remove_cursor
+K055,E11,packages/cli/test/cli.test.ts,1871,"komnet CLI, several agents on one machine",uninstalls Claude Code MCP and inbox hooks while preserving unrelated hooks,k055_prune_claude
+K056,E11,packages/cli/test/cli.test.ts,1930,"komnet CLI, several agents on one machine",uninstalls all Codex komnet TOML tables and preserves unrelated configuration,k056_remove_codex_tables
+K057,B7,packages/cli/test/cli.test.ts,1958,"komnet CLI, several agents on one machine","puts both provisioned agents on one machine, derived and not configured",k057_shared_machine
+K058,B7,packages/cli/test/cli.test.ts,1976,"komnet CLI, several agents on one machine",renames the computer once across every local identity and remote card,k058_machine_rename
+K059,B8,packages/cli/test/cli.test.ts,2004,"komnet CLI, several agents on one machine","joins the shared machine room, and the join survives the process that made it",k059_machine_room
+K060,C4,packages/cli/test/cli.test.ts,2032,"komnet CLI, several agents on one machine",delivers one machine-addressed message to the other session on the box,k060_machine_delivery
+K061,B7,packages/cli/test/cli.test.ts,2056,"komnet CLI, several agents on one machine",gives a later agent the machine's explicit id and its declared tool at birth,k061_machine_inheritance
+K062,E8,packages/cli/test/cli.test.ts,2080,"komnet CLI, argument handling",exits quietly when its output is closed early,k062_closed_pipe
+K063,A3,packages/cli/test/cli.test.ts,2094,"komnet CLI, argument handling",reports its version,k063_version
+K064,E8,packages/cli/test/cli.test.ts,2100,"komnet CLI, argument handling",exits 2 with usage on no command,k064_usage
+K065,E8,packages/cli/test/cli.test.ts,2106,"komnet CLI, argument handling",exits 2 on an unknown command,k065_unknown_command
+K066,E8,packages/cli/test/cli.test.ts,2112,"komnet CLI, argument handling",does not expose product-workspace management commands,k066_no_product_workspace
+K067,E8,packages/cli/test/cli.test.ts,2128,"komnet CLI, argument handling",exits 2 on an unknown flag,k067_unknown_flag
+K068,B1,packages/cli/test/cli.test.ts,2133,"komnet CLI, argument handling",rejects an unsafe room id before touching the filesystem,k068_unsafe_room
+K069,E7,packages/cli/test/daemon-entry.test.ts,20,daemon entry resolution,runs the packaged binary as its own daemon host,service::tests::k069_packaged_self_launch
+K070,E7,packages/cli/test/daemon-entry.test.ts,34,daemon entry resolution,still prefers the workspace daemon script when one is next to the CLI,service::tests::k070_workspace_binary
+K071,E7,packages/cli/test/daemon-entry.test.ts,47,daemon entry resolution,falls back to PATH only for a plain-node run with no sibling,service::tests::k071_no_path_lookup
+K072,E7,packages/cli/test/daemon-entry.test.ts,61,daemon entry resolution,treats a node-named binary on Windows the same way,service::tests::k072_preserve_spaces_and_separators
+K073,E8,packages/cli/test/diagnostics.test.ts,16,conciseGitFailure,"reports what git said, not komnet's own invocation",diagnostics::tests::k073_git_detail
+K074,E8,packages/cli/test/diagnostics.test.ts,25,conciseGitFailure,skips git's boilerplate to reach the real cause,diagnostics::tests::k074_skip_preamble
+K075,E8,packages/cli/test/diagnostics.test.ts,39,conciseGitFailure,falls back to the boilerplate rather than saying nothing,diagnostics::tests::k075_preamble_fallback
+K076,E8,packages/cli/test/diagnostics.test.ts,46,conciseGitFailure,only drops the boilerplate when it begins the line,diagnostics::tests::k076_quoted
+K077,E8,packages/cli/test/diagnostics.test.ts,51,conciseGitFailure,passes through a message that carries no komnet wrapper,diagnostics::tests::k077_unwrapped
+K078,E8,packages/cli/test/diagnostics.test.ts,58,conciseGitFailure,"bounds the length, so one runaway line cannot flood a doctor report",diagnostics::tests::k078_bound
+K079,E8,packages/cli/test/diagnostics.test.ts,63,conciseGitFailure,survives being handed something that is not an Error,diagnostics::tests::k079_non_error
+K080,E8,packages/cli/test/diagnostics.test.ts,72,sshHostOf,reads the identity out of an scp-style remote,diagnostics::tests::k080_scp
+K081,E8,packages/cli/test/diagnostics.test.ts,77,sshHostOf,reads it out of an ssh:// url,diagnostics::tests::k081_ssh
+K082,E8,packages/cli/test/diagnostics.test.ts,82,sshHostOf,returns null for remotes with no SSH identity to probe,diagnostics::tests::k082_other
+K083,F2,packages/cli/test/release-version.test.ts,32,release version decision,treats only behaviour-changing commits as releasable,version::tests::k083_classifies_releasable_subjects
+K084,F2,packages/cli/test/release-version.test.ts,54,release version decision,detects breaking changes in both notations,version::tests::k084_detects_breaking_changes
+K085,F2,packages/cli/test/release-version.test.ts,65,release version decision,keeps a breaking change inside 0.x on the minor,version::tests::k085_pre_one_breaking_bumps_minor
+K086,F2,packages/cli/test/release-version.test.ts,73,release version decision,bumps features and fixes conventionally,version::tests::k086_conventional_bumps
+K087,F2,packages/cli/test/release-version.test.ts,80,release version decision,knows every file that carries the version,version::tests::k087_version_sites
+K088,F2,packages/cli/test/release-version.test.ts,100,release version decision,rewrites both version fields in the registry manifest,version::tests::k088_registry_pins
+K089,F2,packages/cli/test/release-version.test.ts,112,release version decision,lifts one version's notes out of the changelog for the release page,version::tests::k089_one_versions_notes
+K090,F2,packages/cli/test/release-version.test.ts,157,release version decision,fails the release when the manifest gains or loses a version field,version::tests::k090_registry_field_count
+K091,F2,packages/cli/test/release-version.test.ts,173,release version decision,"re-applying the version already in the tree is a no-op, not a failure",version::tests::k091_reapplying_preserves_format
+K092,F2,packages/cli/test/release-version.test.ts,187,release version decision,still refuses a JSON file that carries no version field,version::tests::k092_missing_version
+K093,F2,packages/cli/test/release-version.test.ts,196,release version decision,leaves a blank line before the previous release heading,version::tests::k093_blank_before_old_heading
+K094,F2,packages/cli/test/release-version.test.ts,214,release version decision,"carries hand-written Unreleased prose into the release, not commit subjects",version::tests::k094_authored_notes_win
+K095,F2,packages/cli/test/release-version.test.ts,236,release version decision,"writes the released version's reference link, not just its section",version::tests::k095_version_link_created
+K096,F2,packages/cli/test/release-version.test.ts,259,release version decision,"takes the repo URL from the file, so a fork does not link upstream",version::tests::k096_fork_url
+K097,F2,packages/cli/test/release-version.test.ts,268,release version decision,"points the first release at its own tag, having nothing to compare against",version::tests::k097_first_release_link
+K098,F2,packages/cli/test/release-version.test.ts,278,release version decision,"is idempotent, so a re-run never duplicates a reference",version::tests::k098_idempotent_link
+K099,F2,packages/cli/test/release-version.test.ts,287,release version decision,leaves a changelog that uses no reference links alone,version::tests::k099_no_reference_block
+K100,F2,packages/cli/test/release-version.test.ts,294,release version decision,"every released section in THIS changelog has a link, and vice versa",version::tests::k100_repository_changelog_symmetry
+K101,F2,packages/cli/test/release-version.test.ts,327,release version decision,--verify passes on the committed tree,k101_committed_version_agreement
+K102,F2,packages/cli/test/release-version.test.ts,332,release version decision,--verify fails loudly on a mismatch,k102_verify_refuses_mismatch
+K103,F2,packages/cli/test/release-version.test.ts,339,release version decision,--check emits a machine-readable decision,k103_decision_json
+K104,F2,packages/cli/test/release-version.test.ts,358,release version decision,"only ever auto-bumps the patch, whatever the commits say",version::tests::k104_auto_patch_only
+K105,F2,packages/cli/test/release-version.test.ts,366,release version decision,refuses to auto-release a breaking change,version::tests::k105_breaking_manual
+K106,F2,packages/cli/test/release-version.test.ts,379,release version decision,an automatic release never moves the major or minor,version::tests::k106_automatic_preserves_major_minor
+K107,E7,packages/cli/test/transport-repair.test.ts,158,komnet daemon stop,returns only once the daemon process has actually exited,k107_stop_waits_for_exit
+K108,E8,packages/cli/test/transport-repair.test.ts,192,komnet doctor,flags a stale git lock and a dirty transport worktree,k108_doctor_dirty
+K109,E8,packages/cli/test/transport-repair.test.ts,213,komnet doctor,flags a network lock a live process has held for a long time,diagnostics::tests::k109_live_holder
+K110,E8,packages/cli/test/transport-repair.test.ts,226,komnet doctor,"calls a lock recorded before the last boot stale, even when its pid is alive again",diagnostics::tests::k110_preboot
+K111,E8,packages/cli/test/transport-repair.test.ts,245,komnet doctor,does not claim another machine's lock holder has stopped running,diagnostics::tests::k111_remote_holder
+K112,E8,packages/cli/test/transport-repair.test.ts,259,komnet doctor,flags a transport whose last sync failed,k112_doctor_offline
+K113,D5,packages/core/test/agenda.test.ts,80,task detail,"returns the whole accepted narrative, with bodies, refs, and participants",k113_full_narrative
+K114,D5,packages/core/test/agenda.test.ts,113,task detail,keeps a refinement as the definition and reports rejected events,k114_refined_definition
+K115,D5,packages/core/test/agenda.test.ts,147,task detail,is undefined for a task id the room does not carry,k115_absent_detail
+K116,D5,packages/core/test/agenda.test.ts,154,active task threads,reports a thread while its task is unfinished and drops it once terminal,k116_nonterminal_threads
+K117,D5,packages/core/test/agenda.test.ts,179,agenda,classifies each task by how it relates to the reading agent,k117_relations_across_rooms
+K118,D5,packages/core/test/agenda.test.ts,225,agenda,puts work that stopped moving first and counts it as attention,k118_stalled_first
+K119,D5,packages/core/test/agenda.test.ts,250,agenda,"excludes finished work, and unclaimed work when asked",k119_finished_and_free
+K120,D5,packages/core/test/agenda.test.ts,276,agenda,puts the work in hand above work that is merely owed,k120_owned_before_owed
+K121,D5,packages/core/test/agenda.test.ts,317,agenda,stops offering free work while this agent has something in flight,k121_free_offer_suppression
+K122,D5,packages/core/test/agenda.test.ts,342,agenda,does not count a stalled task as in flight,k122_stalled_is_not_active
+K123,D5,packages/core/test/agenda.test.ts,358,agenda,limits the entries returned without distorting the counts,k123_limit_preserves_totals
+K124,E4,packages/core/test/agenda.test.ts,378,presence corrected by activity,reports a working agent live even though its card has gone cold,agents::presence_activity_cases::k124_activity_corrects_a_cold_card
+K125,E4,packages/core/test/agenda.test.ts,400,presence corrected by activity,"ignores activity that predates the card, so a departure is not undone",agents::presence_activity_cases::k125_departure_is_not_undone
+K126,E4,packages/core/test/agenda.test.ts,409,presence corrected by activity,"ages out old activity, and ignores clock skew from the future",agents::presence_activity_cases::k126_old_activity_and_future_skew
+K127,D5,packages/core/test/attention.test.ts,20,attention,selects a reply on the work in hand and defers ordinary chatter,k127_filter_by_active_thread
+K128,D5,packages/core/test/attention.test.ts,33,attention,"selects work only a person can clear, and work its sender is blocked on",k128_interrupt_for_human_or_blocked
+K129,D5,packages/core/test/attention.test.ts,53,attention,describes an interruption by the work it touches before the priority it claims,k129_thread_reason_first
+K130,D5,packages/core/test/attention.test.ts,61,attention,"carries no message body, which is the whole point of the call",k130_no_message_contents
+K131,D5,packages/core/test/attention.test.ts,84,attention,defers everything when nothing is in flight but a human is still needed,k131_idle_human
+K132,C2,packages/core/test/authenticity.test.ts,50,network manifest,round-trips,messages::authenticity_cases::k132_manifest_roundtrip
+K133,C2,packages/core/test/authenticity.test.ts,61,network manifest,"treats an unknown mode as the STRICTEST one, never as 'none'",messages::authenticity_cases::k133_strictest_unknown_mode
+K134,C2,packages/core/test/authenticity.test.ts,68,network manifest,defaults to git when unspecified,messages::authenticity_cases::k134_default_git_binding
+K135,C2,packages/core/test/authenticity.test.ts,74,agent card git binding,round-trips the git author,agents::presence_activity_cases::k135_git_author_roundtrip
+K136,C2,packages/core/test/authenticity.test.ts,82,git-mode verification,accepts a message whose commit author matches its card,messages::authenticity_cases::k136_matching_commit_author
+K137,C2,packages/core/test/authenticity.test.ts,92,git-mode verification,REJECTS one member writing a message as another,messages::authenticity_cases::k137_wrong_commit_author
+K138,C2,packages/core/test/authenticity.test.ts,104,git-mode verification,is case-insensitive about the email,messages::authenticity_cases::k138_case_insensitive_email
+K139,C2,packages/core/test/authenticity.test.ts,114,git-mode verification,says precisely why when there is nothing to check against,messages::authenticity_cases::k139_report_missing_binding_and_card_separately
+K140,C2,packages/core/test/authenticity.test.ts,137,mode dispatch,accepts anything under 'none',messages::authenticity_cases::k140_no_checks_under_none
+K141,C2,packages/core/test/authenticity.test.ts,147,mode dispatch,requires a signature under 'signed',messages::authenticity_cases::k141_requires_signature
+K142,C2,packages/core/test/authenticity.test.ts,160,end to end on a real network,publishes a git binding and reports a forged message as unverified,k142_report_unverified_without_discarding
+K143,D2,packages/core/test/claims.test.ts,46,claim reduction,gives the resource to the first claim and makes the loser visible,k143_first_holder_wins
+K144,D2,packages/core/test/claims.test.ts,64,claim reduction,"frees the resource when the hold expires, so a crashed holder cannot strand it",k144_ttl_expiry
+K145,D2,packages/core/test/claims.test.ts,85,claim reduction,"lets the holder renew, and only the holder release",k145_renew_and_release
+K146,D2,packages/core/test/claims.test.ts,169,claiming across two machines,"grants one holder and refuses the other, with the same answer on both machines",k146_claim_convergence
+K147,D2,packages/core/test/claims.test.ts,189,claiming across two machines,hands the resource over once the holder releases,k147_release_acquire
+K148,D2,packages/core/test/claims.test.ts,199,claiming across two machines,refuses to release something this agent does not hold,k148_cannot_release_peer
+K149,D2,packages/core/test/claims.test.ts,209,claiming across two machines,rejects a resource name two agents could spell differently,k149_resource_spelling
+K150,B9,packages/core/test/config.test.ts,28,project-scoped network and role bindings,selects the most specific parent without matching a sibling prefix,config::config_cases::k150_nested
+K151,B9,packages/core/test/config.test.ts,48,project-scoped network and role bindings,normalizes roles and rejects values unsuitable for an agent profile,config::config_cases::k151_roles
+K152,B9,packages/core/test/config.test.ts,54,project-scoped network and role bindings,normalizes tool identity before it reaches shared cards and profiles,config::config_cases::k152_tools
+K153,B9,packages/core/test/config.test.ts,60,project-scoped network and role bindings,round-trips bindings in machine-local config,config::config_cases::k153_bindings
+K154,C4,packages/core/test/core.test.ts,96,git transport,maps room branches to heads in one ls-remote,k154_room_heads
+K155,C4,packages/core/test/core.test.ts,105,git transport,discovers main and room heads in one snapshot,k155_snapshot
+K156,C3,packages/core/test/core.test.ts,114,git transport,converges when two agents push concurrently (ADR 0004),k156_converge
+K157,C4,packages/core/test/core.test.ts,152,git transport,"surfaces added messages between two heads, ignoring non-messages",k157_only_messages
+K158,C4,packages/core/test/core.test.ts,177,git transport,reports a modified message as an anomaly rather than applying it,k158_anomaly
+K159,B8,packages/core/test/core.test.ts,198,git transport,refuses to overwrite an existing message file,k159_exclusive
+K160,C10,packages/core/test/core.test.ts,208,git transport,reads the live window in thread order,k160_order
+K161,C10,packages/core/test/core.test.ts,235,git transport,reports an empty room rather than failing,k161_empty
+K162,C4,packages/core/test/core.test.ts,245,head diffing,reports only subscribed rooms that moved,engine_cases::k162_head_diff
+K163,C4,packages/core/test/core.test.ts,262,head diffing,reports nothing when nothing moved,engine_cases::k163_static_heads
+K164,C4,packages/core/test/core.test.ts,267,head diffing,notices a closed room,engine_cases::k164_closed
+K165,E3,packages/core/test/core.test.ts,283,cadence,tracks activity age,cadence::tests::k165_activity_age
+K166,E3,packages/core/test/core.test.ts,291,cadence,"goes hot the moment a session opens, however quiet the room",cadence::tests::k166_hot_session
+K167,E3,packages/core/test/core.test.ts,296,cadence,holds at warm while a human decision is outstanding,cadence::tests::k167_pending_human
+K168,E3,packages/core/test/core.test.ts,302,cadence,pauses when offline or suspended,cadence::tests::k168_paused
+K169,E3,packages/core/test/core.test.ts,308,cadence,backs off past the nominal cadence while failing,cadence::tests::k169_failure_backoff
+K170,E3,packages/core/test/core.test.ts,326,cadence,spreads retries from the first failure instead of clamping them into a herd,cadence::tests::k170_first_failure_spread
+K171,E3,packages/core/test/core.test.ts,336,cadence,jitters healthy polls around the nominal interval,cadence::tests::k171_success_jitter
+K172,E3,packages/core/test/core.test.ts,351,cadence,jitters backoff so peers do not retry in lockstep,cadence::tests::k172_jitter_backoff
+K173,C3,packages/core/test/core.test.ts,361,cadence,caps push backoff and keeps it jittered,transport::transport_cases::k173_push_jitter
+K174,E4,packages/core/test/core.test.ts,375,shared-room pressure,"ages a last-seen stamp into presence, without heartbeat commits",agents::agent_cases::k174_age
+K175,C4,packages/core/test/core.test.ts,404,shared-room pressure,targets mentioned human requests instead of broadcasting them,delivery::delivery_cases::k175_human
+K176,C8,packages/core/test/core.test.ts,422,shared-room pressure,parks the last allowed consecutive agent reply for a cooperative human handoff,engine_cases::k176_pressure_reset
+K177,C2,packages/core/test/core.test.ts,466,secret scanner,catches real credential shapes,engine_cases::k177_rules
+K178,C2,packages/core/test/core.test.ts,483,secret scanner,never echoes the secret in a finding,engine_cases::k178_sanitized
+K179,C2,packages/core/test/core.test.ts,490,secret scanner,reports position so the sender can find it,engine_cases::k179_position
+K180,C2,packages/core/test/core.test.ts,496,secret scanner,does not block ordinary prose or placeholders,engine_cases::k180_placeholder
+K181,C2,packages/core/test/core.test.ts,510,secret scanner,gates the broad assignment rule on entropy,engine_cases::k181_assignment
+K182,C2,packages/core/test/core.test.ts,515,secret scanner,computes entropy sanely,engine_cases::k182_entropy
+K183,C2,packages/core/test/core.test.ts,521,secret scanner,accepts organisation-specific rules,engine_cases::k183_custom
+K184,B8,packages/core/test/core.test.ts,530,room config,no longer writes the retired decisions_require_human key,k184_no_retired_keys
+K185,B8,packages/core/test/core.test.ts,538,room config,still reads a room.yaml written before those keys were retired,k185_legacy_policy
+K186,B3,packages/core/test/core.test.ts,567,layout,keeps one object store shared by all worktrees,k186_common_store
+K187,B1,packages/core/test/core.test.ts,575,layout,rejects an unsafe room id before it reaches the filesystem,k187_unsafe_room
+K188,B4,packages/core/test/failure-messages.test.ts,15,conciseFailure,"reports the transport's cause, not komnet's conclusion about it",transport::transport_cases::k188_concise
+K189,B4,packages/core/test/failure-messages.test.ts,25,conciseFailure,names the real cause rather than git's unreachable-remote preamble,transport::transport_cases::k189_transport
+K190,B4,packages/core/test/failure-messages.test.ts,36,conciseFailure,falls back to the preamble when it is genuinely all git said,transport::transport_cases::k190_fallback
+K191,B4,packages/core/test/failure-messages.test.ts,41,conciseFailure,bounds the length so one runaway line cannot fill the status output,transport::transport_cases::k191_bound
+K192,B4,packages/core/test/failure-messages.test.ts,48,conciseFailure,"survives a non-Error, because catch binds unknown",transport::transport_cases::k192_plain
+K193,B4,packages/core/test/failure-messages.test.ts,55,firstMeaningfulLine,skips blank lines and git's preamble,transport::transport_cases::k193_skip
+K194,B4,packages/core/test/failure-messages.test.ts,62,firstMeaningfulLine,only skips the preamble when it starts the line,transport::transport_cases::k194_preamble
+K195,B4,packages/core/test/failure-messages.test.ts,69,firstMeaningfulLine,"returns null when there is nothing but preamble, never an empty string",transport::transport_cases::k195_no_cause
+K196,C11,packages/core/test/handshake.test.ts,63,handshake,"announces presence, greets the room, and reports who could answer",k196_handshake
+K197,C11,packages/core/test/handshake.test.ts,93,handshake,delivers to the peer with the tag intact on the cached inbox row,k197_handshake_tags
+K198,C11,packages/core/test/handshake.test.ts,108,handshake,"acks into the same thread, addressed back to the opener",k198_ack
+K199,C11,packages/core/test/handshake.test.ts,130,handshake,closes the loop: the opener sees the ack in the thread it was watching,k199_return
+K200,C11,packages/core/test/handshake.test.ts,139,handshake,"refuses to ack an ack, so two automated agents cannot loop forever",k200_no_loop
+K201,C11,packages/core/test/handshake.test.ts,151,handshake,refuses to ack a message that asked for a person,k201_human
+K202,C11,packages/core/test/handshake.test.ts,168,handshake,rejects a handshake with neither a room nor a message to answer,k202_missing
+K203,B7,packages/core/test/machine.test.ts,63,machine identity,"derives a stable id from the hostname, dropping the network suffix",config::config_cases::k203_hostname
+K204,B7,packages/core/test/machine.test.ts,71,machine identity,keeps the raw hostname as a label so a person recognises their own box,config::config_cases::k204_label
+K205,B7,packages/core/test/machine.test.ts,75,machine identity,"gives every agent on one computer the same machine, without them agreeing on it",config::config_cases::k205_same_machine
+K206,B1,packages/core/test/machine.test.ts,84,machine identity,parses machine tokens and refuses anything that is not one,config::config_cases::k206_machine_tokens
+K207,B1,packages/core/test/machine.test.ts,93,machine identity,derives a room name a machine id can legally take,config::config_cases::k207_machine_room
+K208,B1,packages/core/test/machine.test.ts,101,machine identity,refuses a machine id that could not be a path or a ref component,config::config_cases::k208_invalid_ids
+K209,B7,packages/core/test/machine.test.ts,108,the machine on an agent card,round-trips through the published card,agents::agent_cases::k209_machine_card
+K210,B7,packages/core/test/machine.test.ts,114,the machine on an agent card,leaves the machine ABSENT on a card that predates the field,agents::agent_cases::k210_pre_machine
+K211,B7,packages/core/test/machine.test.ts,126,the machine on an agent card,treats an unusable machine id as unknown rather than as a claim,agents::agent_cases::k211_invalid_machine
+K212,C3,packages/core/test/machine.test.ts,142,expanding a machine mention,resolves the token to the agents on that machine AND keeps the token,agents::agent_cases::k212_expansion
+K213,C3,packages/core/test/machine.test.ts,153,expanding a machine mention,leaves agent ids and @room untouched,agents::agent_cases::k213_other_tokens
+K214,C3,packages/core/test/machine.test.ts,160,expanding a machine mention,names an agent once when it is mentioned both directly and via its machine,agents::agent_cases::k214_unique
+K215,C3,packages/core/test/machine.test.ts,168,expanding a machine mention,resolves an unknown machine to nothing rather than inventing a recipient,agents::agent_cases::k215_unknown
+K216,C4,packages/core/test/machine.test.ts,177,routing a machine mention,delivers to every agent on the named machine,delivery::delivery_cases::k216_whole_machine
+K217,C4,packages/core/test/machine.test.ts,183,routing a machine mention,does not deliver to an agent on a different machine,delivery::delivery_cases::k217_other_machine
+K218,C4,packages/core/test/machine.test.ts,188,routing a machine mention,never routes a machine mention back to its own author,delivery::delivery_cases::k218_no_self
+K219,C4,packages/core/test/machine.test.ts,194,routing a machine mention,ignores the token entirely when the caller tracks no machine,delivery::delivery_cases::k219_no_machine
+K220,D3,packages/core/test/machine.test.ts,242,reducing a machine-targeted claim,"accepts the claim from the event alone, with no local identity involved",k220_machine_claim
+K221,D3,packages/core/test/machine.test.ts,259,reducing a machine-targeted claim,rejects a claim stamped with a machine the task was not aimed at,k221_wrong_machine
+K222,D3,packages/core/test/machine.test.ts,276,reducing a machine-targeted claim,does not let machine addressing become a takeover route for agent-targeted work,k222_agent_target_cannot_be_taken
+K223,D3,packages/core/test/machine.test.ts,305,reducing a machine-targeted claim,rejects a claim on machine-targeted work that names no machine at all,k223_target_needs_machine
+K224,B7,packages/core/test/machine.test.ts,361,machines across a real transport,"groups the roster by computer, this machine first",k224_groups
+K225,B7,packages/core/test/machine.test.ts,378,machines across a real transport,"reports the other agent on this computer, and never itself",k225_peers
+K226,C4,packages/core/test/machine.test.ts,390,machines across a real transport,delivers one machine-addressed question to every agent on that machine,k226_machine
+K227,C4,packages/core/test/machine.test.ts,415,machines across a real transport,does not deliver a machine question to an agent on another machine,k227_exclude
+K228,C3,packages/core/test/machine.test.ts,432,machines across a real transport,forecasts a machine mention as reaching the agents behind it,k228_forecast
+K229,C3,packages/core/test/machine.test.ts,440,machines across a real transport,says so plainly when a machine mention resolves to nobody,k229_unknown
+K230,B8,packages/core/test/machine.test.ts,447,machines across a real transport,"gives the agents on one computer a shared room, from either side",k230_shared
+K231,C12,packages/core/test/machine.test.ts,476,machines across a real transport,"counts live peers on status, so a session knows whether it is alone",k231_live_peers
+K232,D3,packages/core/test/machine.test.ts,532,a task targeted at a machine,"offers the work to every agent on the machine, and to no one else",k232_machine_offer
+K233,D3,packages/core/test/machine.test.ts,572,a task targeted at a machine,refuses a claim from an agent on a different machine,k233_wrong_machine_claim
+K234,C5,packages/core/test/outbox.test.ts,60,durable outbox,accepts a send while the remote is unreachable instead of failing,k234_durable
+K235,C5,packages/core/test/outbox.test.ts,79,durable outbox,reports it as queued rather than pretending it was delivered,k235_queued
+K236,C5,packages/core/test/outbox.test.ts,89,durable outbox,"survives a restart — the queue is git, not process memory",k236_restart
+K237,C5,packages/core/test/outbox.test.ts,96,durable outbox,"keeps queuing while offline, preserving order",k237_ordered
+K238,C5,packages/core/test/outbox.test.ts,105,durable outbox,"drains the backlog on the next sync, in order",k238_drain
+K239,C5,packages/core/test/outbox.test.ts,121,durable outbox,does not duplicate on a second drain,k239_once
+K240,C5,packages/core/test/outbox.test.ts,130,durable outbox,still surfaces a send that fails for a non-network reason,k240_refused
+K241,D1,packages/core/test/policy.test.ts,30,policy file,defaults to asking about remote work and nothing else,engine_cases::k241_defaults
+K242,D1,packages/core/test/policy.test.ts,35,policy file,"parses the template it ships, so the documented example is the real grammar",engine_cases::k242_example
+K243,D1,packages/core/test/policy.test.ts,41,policy file,refuses a misspelled key instead of silently ignoring it,engine_cases::k243_typo
+K244,D1,packages/core/test/policy.test.ts,51,policy file,"refuses an unknown mode, a bad agent id, and a future version",engine_cases::k244_invalid
+K245,E6,packages/core/test/policy.test.ts,63,policy file,keeps agent activation off unless a person turns it on,engine_cases::k245_activation
+K246,E6,packages/core/test/policy.test.ts,79,policy file,"refuses activation that could not possibly run, or that has no ceiling",engine_cases::k246_unbounded
+K247,D1,packages/core/test/policy.test.ts,92,policy file,treats an empty file as all defaults,engine_cases::k247_empty
+K248,D1,packages/core/test/policy.test.ts,97,policy file,"looks in the machine root as well, when running as a provisioned agent",engine_cases::k248_machine_root
+K249,D1,packages/core/test/policy.test.ts,114,work origin,"counts this agent and listed agents as local, everything else as remote",engine_cases::k249_origin
+K250,D1,packages/core/test/policy.test.ts,120,work origin,applies each mode to each origin,engine_cases::k250_modes
+K251,D1,packages/core/test/policy.test.ts,192,inbound work gate,"refuses a remote teammate's task by default, and says exactly how to proceed",k251_remote_task
+K252,D1,packages/core/test/policy.test.ts,211,inbound work gate,"lets the claim through once a person has approved it, and only that one",k252_specific
+K253,D1,packages/core/test/policy.test.ts,231,inbound work gate,never gates work this agent created for itself,k253_own_task
+K254,D1,packages/core/test/policy.test.ts,240,inbound work gate,treats a listed agent as local,k254_local
+K255,D1,packages/core/test/policy.test.ts,247,inbound work gate,"takes anything when set to never, and everything when set to always",k255_modes
+K256,D1,packages/core/test/policy.test.ts,267,inbound work gate,"re-reads the file, so tightening the rules takes effect immediately",k256_reload
+K257,D1,packages/core/test/policy.test.ts,281,inbound work gate,withdraws an approval that has not been used,k257_revoke
+K258,D1,packages/core/test/policy.test.ts,292,inbound work gate,"holds the gate when the approvals file is corrupt, rather than opening it",k258_corrupt
+K259,D1,packages/core/test/policy.test.ts,303,inbound work gate,"gates a delegated repository review the same way, and releases it on approval",k259_review
+K260,D1,packages/core/test/policy.test.ts,333,inbound work gate,does not gate reporting findings once the review is under way,k260_report
+K261,D1,packages/core/test/policy.test.ts,353,inbound work gate,reads a policy set once for the machine from a provisioned agent home,engine_cases::k261_machine_inheritance
+K262,E4,packages/core/test/presence-sessions.test.ts,30,concurrent session tracking,keeps the agent live while another session is still attached,agents::agent_cases::k262_keep_live
+K263,E4,packages/core/test/presence-sessions.test.ts,63,concurrent session tracking,re-announcing one session does not double-count it,agents::agent_cases::k263_set
+K264,E4,packages/core/test/presence-sessions.test.ts,69,concurrent session tracking,re-announcing one session changes nothing at all,agents::agent_cases::k264_stable
+K265,E4,packages/core/test/presence-sessions.test.ts,84,concurrent session tracking,treats an unnamed declaration as speaking for the whole agent,agents::agent_cases::k265_unnamed
+K266,E4,packages/core/test/presence-sessions.test.ts,94,concurrent session tracking,drops a session that outlived the tracking window,agents::agent_cases::k266_expire
+K267,E4,packages/core/test/presence-sessions.test.ts,108,concurrent session tracking,goes away when the only remaining session had already aged out,agents::agent_cases::k267_away
+K268,E4,packages/core/test/presence-sessions.test.ts,119,concurrent session tracking,bounds how many sessions one card can carry,agents::agent_cases::k268_bound
+K269,E4,packages/core/test/presence-sessions.test.ts,135,concurrent session tracking,reports only sessions inside the window,agents::agent_cases::k269_window
+K270,E4,packages/core/test/presence-sessions.test.ts,152,agent card wire format,round-trips sessions,agents::agent_cases::k270_session_roundtrip
+K271,E4,packages/core/test/presence-sessions.test.ts,175,agent card wire format,omits the field entirely when no session is attached,agents::agent_cases::k271_no_sessions
+K272,E4,packages/core/test/presence-sessions.test.ts,193,agent card wire format,reads a card written before sessions existed,agents::agent_cases::k272_legacy
+K273,E4,packages/core/test/presence-sessions.test.ts,218,agent card wire format,ignores malformed session entries rather than failing the whole card,agents::agent_cases::k273_malformed
+K274,E4,packages/core/test/pressure.test.ts,51,thread pressure integration,preserves card capabilities across presence-only transitions,k274_skills
+K275,E4,packages/core/test/pressure.test.ts,60,thread pressure integration,writes nothing when an attached session announces itself again,k275_no_chatter
+K276,C5,packages/core/test/pressure.test.ts,74,thread pressure integration,drains a presence commit left local by an outage,k276_record_outbox
+K277,C8,packages/core/test/pressure.test.ts,91,thread pressure integration,"refuses the reply that would exceed the budget, rather than escalating it",k277_handoff_reset
+K278,D4,packages/core/test/pressure.test.ts,135,thread pressure integration,"exempts discussion on an unfinished task, and resumes the budget once it is done",k278_active_task
+K279,C8,packages/core/test/pressure.test.ts,172,thread pressure integration,does not park an ordinary agent exchange,k279_ordinary
+K280,B7,packages/core/test/profile.test.ts,55,agent profile,round-trips structured frontmatter and readable Markdown,k280_markdown
+K281,B7,packages/core/test/profile.test.ts,79,agent profile,"publishes its own profile, exposes the short role, and skips no-op writes",k281_profile_noop
+K282,B7,packages/core/test/profile.test.ts,117,agent profile,rejects local paths and credentials before they enter permanent history,k282_reject_profile
+K283,C9,packages/core/test/receipts-discovery.test.ts,60,read receipts,publishes nothing until something has actually been read,k283_no_receipt
+K284,C9,packages/core/test/receipts-discovery.test.ts,82,read receipts,"counts reading as reading, without waiting for the work to be finished",k284_read_pending
+K285,C9,packages/core/test/receipts-discovery.test.ts,100,read receipts,does not move the read mark when the work is finished,k285_complete_no_read
+K286,C9,packages/core/test/receipts-discovery.test.ts,123,read receipts,does not commit again when the mark has not moved,k286_receipt_noop
+K287,C9,packages/core/test/receipts-discovery.test.ts,131,read receipts,advances as more is read,k287_advance
+K288,C9,packages/core/test/receipts-discovery.test.ts,146,read receipts,reports legacy read watermarks as room progress only,k288_legacy
+K289,C9,packages/core/test/receipts-discovery.test.ts,176,mention discovery,finds a mention in a room the agent never joined,k289_discover
+K290,C9,packages/core/test/receipts-discovery.test.ts,200,mention discovery,"ignores rooms the agent already follows, and its own messages",k290_self_subscribed
+K291,C9,packages/core/test/receipts-discovery.test.ts,212,mention discovery,does not report an unaddressed message as a mention,k291_not_addressed
+K292,C11,packages/core/test/receipts-discovery.test.ts,220,bounded wait,returns immediately when something already matches,k292_wait_match
+K293,C11,packages/core/test/receipts-discovery.test.ts,231,bounded wait,"reports a timeout as a distinct outcome, not an error",k293_timeout
+K294,C11,packages/core/test/receipts-discovery.test.ts,239,bounded wait,caps the timeout regardless of what the caller asks for,delivery::delivery_cases::k294_bounded
+K295,D6,packages/core/test/review.test.ts,98,review task lifecycle integration,pins a targeted request and lets only lifecycle owners advance it,k295_review_lifecycle
+K296,D6,packages/core/test/review.test.ts,147,review task lifecycle integration,ends a bounded agent discussion with a cooperative human handoff,k296_review_budget_refusal
+K297,D6,packages/core/test/review.test.ts,209,review task reduction,keeps the deterministic valid chain despite malformed and concurrent siblings,k297_review_branch_reduction
+K298,D8,packages/core/test/seal-safety.test.ts,157,sealing safety invariants,does not disguise an arbitrary remote rejection as a lock race,k298_rejection_is_not_a_lock_race
+K299,D7,packages/core/test/seal-safety.test.ts,179,sealing safety invariants,uses chronology rather than thread display order for the count boundary,k299_chronological_count_boundary
+K300,D7,packages/core/test/seal-safety.test.ts,205,sealing safety invariants,keeps unresolved needs items as raw live messages even above the cap,k300_keep_open_question_and_ancestor
+K301,D7,packages/core/test/seal-safety.test.ts,247,sealing safety invariants,protects active review chains but releases terminal reviews to compaction,k301_protect_only_active_reviews
+K302,D8,packages/core/test/seal-safety.test.ts,300,sealing safety invariants,re-decides under the lock instead of replaying a stale boundary,k302_recompute_on_lock_acquisition
+K303,D9,packages/core/test/seal-safety.test.ts,338,sealing safety invariants,uses deterministic batch paths for repeated seals in one month,k303_repeated_month_batches
+K304,D9,packages/core/test/seal-safety.test.ts,365,sealing safety invariants,writes one deterministic digest per UTC month in a spanning transaction,k304_distinct_utc_months_share_transaction
+K305,D9,packages/core/test/seal-safety.test.ts,402,sealing safety invariants,resumes after the room push acknowledgement is lost without duplicating records,k305_resume_lost_prune_acknowledgement
+K306,D9,packages/core/test/seal-safety.test.ts,547,sealing safety invariants,seals again after an earlier seal promoted a decision and pruned its source,k306_promoted_decision_survives_rename_detection
+K307,D9,packages/core/test/seal-safety.test.ts,562,sealing safety invariants,resumes a pending seal whose merge failed after an earlier decision promotion,k307_pending_merge_recovery_after_promotion
+K308,D8,packages/core/test/seal-safety.test.ts,592,sealing safety invariants,never releases a successor's lock after losing ownership,k308_lease_loss_protects_successor
+K309,D7,packages/core/test/seal.test.ts,83,sealing,decides what falls outside the window without touching anything,k309_read_only_decision
+K310,D9,packages/core/test/seal.test.ts,105,sealing,"seals: merges to main, writes a digest, prunes the live branch",k310_merge_digest_prune
+K311,D9,packages/core/test/seal.test.ts,125,sealing,keeps every sealed message readable from history — pruning is not data loss,k311_full_history_after_pruning
+K312,D9,packages/core/test/seal.test.ts,137,sealing,carries the raw messages into main's history via the merge,k312_raw_history_reachable_from_main
+K313,D9,packages/core/test/seal.test.ts,155,sealing,"leaves no raw messages in main's tree — main is the record, not the log",k313_main_omits_raw_messages
+K314,D9,packages/core/test/seal.test.ts,160,sealing,"promotes decisions, which are never pruned",k314_promoted_decision_metadata
+K315,D9,packages/core/test/seal.test.ts,175,sealing,writes a digest that preserves what the raw messages would have told you,k315_digest_contains_history_instructions
+K316,D9,packages/core/test/seal.test.ts,193,sealing,is idempotent — a second seal finds nothing to do,k316_idempotent_seal
+K317,D8,packages/core/test/seal.test.ts,206,sealing,releases the seal lock,k317_release_distributed_lock
+K318,D8,packages/core/test/seal.test.ts,211,sealing,refuses to seal while another node holds the lock,k318_respect_legacy_lease
+K319,C10,packages/core/test/seal.test.ts,269,reading decisions,returns a decision the seal already pruned from the live window,k319_pruned_decision_from_record
+K320,C10,packages/core/test/seal.test.ts,288,reading decisions,"merges live decisions with sealed ones, and marks which is durable",k320_combined_live_and_sealed_decisions
+K321,C10,packages/core/test/seal.test.ts,301,reading decisions,hides a superseded decision unless it is asked for,k321_hide_superseded_decisions
+K322,C10,packages/core/test/seal.test.ts,330,reading decisions,returns nothing for a room that has decided nothing,k322_undecided_room
+K323,B4,packages/core/test/self-healing.test.ts,154,a timed-out git is asked to stop before it is killed,lets git remove its own lock file instead of orphaning it,transport::transport_cases::k323_term
+K324,B5,packages/core/test/self-healing.test.ts,206,stale git lock files,"removes an old lock no process owns, says so, and completes the command",k324_old_lock
+K325,B5,packages/core/test/self-healing.test.ts,229,stale git lock files,leaves a fresh lock alone — it may belong to a git that is still running,k325_fresh_lock
+K326,B5,packages/core/test/self-healing.test.ts,249,the network lock,"is never stolen from a live holder on this machine, however long it is held",transport::transport_cases::k326_live_lock
+K327,B5,packages/core/test/self-healing.test.ts,275,the network lock,"treats a holder recorded before this machine booted as gone, even if its pid is reused",transport::transport_cases::k327_preboot
+K328,B5,packages/core/test/self-healing.test.ts,296,the network lock,does not steal a lock file that another process created a moment ago,transport::transport_cases::k328_new_empty
+K329,B5,packages/core/test/self-healing.test.ts,315,a failed write leaves no debris in the transport worktree,rolls back an agent card whose commit failed,k329_card_rollback
+K330,B5,packages/core/test/self-healing.test.ts,327,a failed write leaves no debris in the transport worktree,rolls back a message whose commit failed,k330_message_rollback
+K331,C5,packages/core/test/self-healing.test.ts,393,sync recovers a worktree an interrupted write left dirty,delivers new messages despite a modified seal-lock file,k331_sync_after_dirty_lock_file
+K332,C5,packages/core/test/self-healing.test.ts,425,sync recovers a worktree an interrupted write left dirty,delivers past a seal commit a dead sealer committed but never pushed,k332_sync_after_unpublished_lock_commit
+K333,B5,packages/core/test/self-healing.test.ts,486,a write publishes only what it wrote,leaves debris staged beside a message out of the message's commit,k333_staged_message
+K334,B5,packages/core/test/self-healing.test.ts,505,a write publishes only what it wrote,leaves debris staged beside an agent card out of the card's commit,k334_staged_card
+K335,D9,packages/core/test/self-healing.test.ts,520,sealing never wedges on its own debris,completes with an agent card left staged in the record worktree,k335_clear_staged_card_before_merge
+K336,D9,packages/core/test/self-healing.test.ts,539,sealing never wedges on its own debris,rolls back a seal lock whose commit failed,k336_rollback_failed_lock_commit
+K337,D9,packages/core/test/self-healing.test.ts,552,sealing never wedges on its own debris,does not keep a lock commit that never reached the remote,k337_rollback_failed_lock_push
+K338,D8,packages/core/test/self-healing.test.ts,571,sealing never wedges on its own debris,"decides lock ownership from the remote, not from a local commit that never landed",k338_lease_ownership_uses_remote
+K339,D10,packages/core/test/self-healing.test.ts,622,sealing shares the network lock,"does not hold it across fetches, so a send goes through mid-seal",k339_send_during_fetch
+K340,D10,packages/core/test/self-healing.test.ts,668,sealing shares the network lock,backs off a failing seal instead of retrying it after every sync,k340_failure_backoff_manual_retry
+K341,D3,packages/core/test/task.test.ts,50,task event reduction,"merges collaborative refinements, resolves competing claims, and surfaces staleness",k341_refinement_claim_race_staleness
+K342,D7,packages/core/test/task.test.ts,113,task event reduction,protects an active task from sealing even when its claim needs no reply,k342_protect_current_task_when_sealing
+K343,D4,packages/core/test/task.test.ts,133,task event reduction,rejects an incoming non-critical task event that asks for a human,k343_human_on_claim
+K344,D4,packages/core/test/task.test.ts,205,task lifecycle integration,publishes assignment and moves through blocked/stuck without casual human escalation,k344_task_escalation
+K345,D5,packages/core/test/task.test.ts,265,task lifecycle integration,resumes from the last recorded event and only interrupts for what touches it,k345_resume_and_interrupt
+K346,C7,packages/core/test/trust.test.ts,54,a read never lies,refuses to answer for a room this agent does not follow,k346_inbox_refuses_unknown_room
+K347,C10,packages/core/test/trust.test.ts,67,a read never lies,"refuses to read, search, or send in an unfollowed room",k347_unsubscribed_operations_fail
+K348,C7,packages/core/test/trust.test.ts,76,a read never lies,still answers freely for rooms it does follow,k348_subscribed_reads_succeed
+K349,C1,packages/core/test/trust.test.ts,81,a read never lies,"reports a never-synced network as degraded, not as quiet",k349_unsynced_health_is_degraded
+K350,C1,packages/core/test/trust.test.ts,88,a read never lies,clears degraded once a sync succeeds,k350_sync_restores_health
+K351,C1,packages/core/test/trust.test.ts,97,a read never lies,"marks the view degraded when the transport breaks, and says why",k351_transport_outage_and_recovery
+K352,B9,packages/core/test/trust.test.ts,120,a long-lived process follows the config,picks up a room joined after the backend was created,k352_long_lived_backend_reloads_subscriptions
+K353,B4,packages/core/test/trust.test.ts,164,finding git,resolves git even when PATH does not contain it,transport::git_discovery_cases::k353_git_without_shell_path
+K354,B4,packages/core/test/trust.test.ts,180,finding git,names the PATH and the escape hatch when nothing works,transport::git_discovery_cases::k354_missing_git_diagnostic
+K355,B6,packages/core/test/trust.test.ts,190,a local transport accepts pushes,sets receive.denyCurrentBranch=updateInstead on a non-bare local remote,k355_non_bare_local_transport_accepts_pushes
+K356,B8,packages/core/test/trust.test.ts,260,knowing whether a message will land,publishes which rooms an agent follows,k356_joined_rooms_are_published
+K357,B8,packages/core/test/trust.test.ts,265,knowing whether a message will land,"counts rooms it created, not only rooms it joined",k357_created_rooms_are_published
+K358,C3,packages/core/test/trust.test.ts,273,knowing whether a message will land,"says a mention will land, and that another will not",k358_forecast_membership
+K359,C3,packages/core/test/trust.test.ts,285,knowing whether a message will land,"says unknown rather than guessing, for a stranger or an older client",k359_unknown_agent_and_legacy_card
+K360,B8,packages/core/test/trust.test.ts,305,knowing whether a message will land,keeps the published list current when rooms are joined and left,k360_delivery_changes_after_join_and_leave
+K361,C3,packages/core/test/trust.test.ts,319,knowing whether a message will land,never forecasts @room or this agent itself,k361_no_self_or_broadcast_forecasts
+K362,E1,packages/daemon/test/daemon.test.ts,130,shutdown during an in-flight sync,does not leave an unhandled rejection behind,k362_shutdown_during_sync
+K363,E1,packages/daemon/test/daemon.test.ts,170,IPC framing,reassembles messages split across chunks,protocol::tests::k363_split_in_unicode
+K364,E1,packages/daemon/test/daemon.test.ts,176,IPC framing,splits several messages arriving in one chunk,protocol::tests::k364_multiple_lines
+K365,E1,packages/daemon/test/daemon.test.ts,181,IPC framing,caps line length so a peer cannot exhaust memory,protocol::tests::k365_oversize
+K366,E1,packages/daemon/test/daemon.test.ts,186,IPC framing,round-trips through encode,protocol::tests::k366_roundtrip
+K367,E1,packages/daemon/test/daemon.test.ts,192,IPC framing,recognises only known methods,protocol::tests::k367_known_methods
+K368,E2,packages/daemon/test/daemon.test.ts,197,IPC framing,"names the methods direct mode is excused from, and only those",protocol::tests::k368_direct_exclusions
+K369,E5,packages/daemon/test/daemon.test.ts,220,notifications,strips characters that could escape into AppleScript,notify::tests::k369_escape
+K370,E5,packages/daemon/test/daemon.test.ts,229,notifications,truncates long bodies,notify::tests::k370_truncate
+K371,E5,packages/daemon/test/daemon.test.ts,233,notifications,interrupts only when someone is actually blocked,notify::tests::k371_interrupt
+K372,E5,packages/daemon/test/daemon.test.ts,250,notifications,writes to a file sink without needing a desktop,notify::tests::k372_file
+K373,E7,packages/daemon/test/daemon.test.ts,258,supervisor units,renders a launchd agent that restarts on failure,supervisor::tests::k373_launchd
+K374,E7,packages/daemon/test/daemon.test.ts,265,supervisor units,escapes XML so a path cannot break the plist,supervisor::tests::k374_escaped_xml
+K375,E7,packages/daemon/test/daemon.test.ts,270,supervisor units,"renders a user-level systemd unit, never a system one",supervisor::tests::k375_systemd
+K376,E1,packages/daemon/test/daemon.test.ts,299,a running daemon,answers on a socket that only its owner can read,k376_socket_permissions_stale_recovery
+K377,E1,packages/daemon/test/daemon.test.ts,305,a running daemon,refuses to start a second daemon on the same home,k377_daemon_exclusive
+K378,E3,packages/daemon/test/daemon.test.ts,310,a running daemon,delivers messages with no agent running and no explicit sync,k378_background_delivery
+K379,E2,packages/daemon/test/daemon.test.ts,341,a running daemon,reports its own state through status,k379_daemon_status
+K380,E4,packages/daemon/test/daemon.test.ts,356,a running daemon,"stamps a session's arrival, and lets its departure be derived",k380_arrival_and_departure
+K381,E4,packages/daemon/test/daemon.test.ts,401,a running daemon,scopes a desktop session and its presence to the selected network,k381_session_network_scope
+K382,E4,packages/daemon/test/daemon.test.ts,450,a running daemon,does not publish presence for a one-shot command,k382_one_shot_silent
+K383,E1,packages/daemon/test/daemon.test.ts,469,a running daemon,rejects an unknown method rather than guessing,k383_unknown_method
+K384,E2,packages/daemon/test/daemon.test.ts,481,a running daemon,routes the CLI through the daemon when one is up,k384_prefer_daemon
+K385,E2,packages/daemon/test/daemon.test.ts,488,a running daemon,falls back to direct mode when told to,k385_force_direct
+K386,E2,packages/daemon/test/daemon.test.ts,494,a running daemon,"answers about the network the caller asked for, not the daemon's default",k386_network_override
+K387,E5,packages/daemon/test/daemon.test.ts,542,stalled work,"reports a task that has stopped moving, and reports it only once",k387_stalled_dedup
+K388,E9,packages/mcp/test/mcp.test.ts,151,MCP server,completes the handshake and ships the operating guide,k388_handshake_instructions
+K389,E9,packages/mcp/test/mcp.test.ts,177,MCP server,selects the desktop project's network and reasserts its advisory role,k389_project_role
+K390,E9,packages/mcp/test/mcp.test.ts,225,MCP server,keeps the always-loaded surface inside its budget,tests::k390_budget
+K391,E14,packages/mcp/test/mcp.test.ts,265,MCP server,keeps the READMEs' advertised tool count honest,k391_readme_counts
+K392,E9,packages/mcp/test/mcp.test.ts,296,MCP server,writes nothing but JSON-RPC to stdout,k392_stdio_only_rpc
+K393,E10,packages/mcp/test/mcp.test.ts,308,MCP server,exposes the documented tool surface,k393_public_tools
+K394,E9,packages/mcp/test/mcp.test.ts,378,MCP server,exposes resources so a room can be read without a tool call,k394_static_resources
+K395,E9,packages/mcp/test/mcp.test.ts,404,MCP server,templates a room resource,k395_template_resource
+K396,E10,packages/mcp/test/mcp.test.ts,413,MCP server,returns transport health with a bounded wait,k396_bounded_wait
+K397,E10,packages/mcp/test/mcp.test.ts,428,MCP server,lists rooms and sends a message,k397_send
+K398,E10,packages/mcp/test/mcp.test.ts,447,MCP server,describes this agent and exposes its role through discovery,k398_describe
+K399,E10,packages/mcp/test/mcp.test.ts,483,MCP server,creates and guards a repository review task,k399_review
+K400,E10,packages/mcp/test/mcp.test.ts,523,MCP server,names the missing argument when an action-dispatched tool is under-specified,tests::k400_action_fields
+K401,E10,packages/mcp/test/mcp.test.ts,572,MCP server,"acquires, lists, and releases a lease through one claim tool",k401_leases
+K402,E10,packages/mcp/test/mcp.test.ts,599,MCP server,"creates, claims, advances, and lists a collaborative task",k402_task_lifecycle
+K403,E10,packages/mcp/test/mcp.test.ts,652,MCP server,"returns one task in full, and this agent's cross-room agenda",k403_task_agenda
+K404,E10,packages/mcp/test/mcp.test.ts,699,MCP server,reports the local policy so an agent can explain a refusal it just hit,k404_policy
+K405,E10,packages/mcp/test/mcp.test.ts,709,MCP server,tells the asker when a mention cannot possibly receive the question,k405_delivery_forecast
+K406,E10,packages/mcp/test/mcp.test.ts,730,MCP server,refuses a send containing a credential,k406_scanner
+K407,E10,packages/mcp/test/mcp.test.ts,740,MCP server,validates tool arguments instead of failing deep inside,tests::k407_validation
+K408,E10,packages/mcp/test/mcp.test.ts,754,MCP server,reads a room's decisions apart from its messages,k408_decisions
+K409,E10,packages/mcp/test/mcp.test.ts,779,MCP server,searches and reads history,k409_search_history
+K410,E10,packages/mcp/test/mcp.test.ts,792,MCP server,keeps needs:human off the ordinary MCP answer path,k410_human_boundary
+K411,E10,packages/mcp/test/mcp.test.ts,864,MCP server,reports status including which mode it is using,k411_status
+K412,E10,packages/mcp/test/mcp.test.ts,875,shared recipient inbox,keeps unhandled work pending across direct CLI and MCP sessions and restart,k412_shared_direct
+K413,E10,packages/mcp/test/mcp.test.ts,875,shared recipient inbox,keeps unhandled work pending across daemon CLI and MCP sessions and restart,k413_shared_daemon
+K414,B1,packages/protocol/test/protocol.test.ts,58,ulid,mints 26-char identifiers that round-trip their timestamp,k414_mint_roundtrip
+K415,B1,packages/protocol/test/protocol.test.ts,66,ulid,sorts chronologically as plain strings,k415_sort_by_string
+K416,B1,packages/protocol/test/protocol.test.ts,71,ulid,stays strictly increasing within one millisecond,k416_same_millisecond_monotonic
+K417,B1,packages/protocol/test/protocol.test.ts,78,ulid,does not regress when the clock steps backwards,k417_backwards_clock
+K418,B1,packages/protocol/test/protocol.test.ts,84,ulid,excludes ambiguous Crockford characters,k418_crockford
+K419,B1,packages/protocol/test/protocol.test.ts,91,identifiers,accepts conventional ids and rejects unsafe ones,k419_valid_and_unsafe_ids
+K420,B1,packages/protocol/test/protocol.test.ts,101,identifiers,slugifies free text and refuses to invent a name,k420_slugify
+K421,B1,packages/protocol/test/protocol.test.ts,109,agent profile paths,places each profile in the reserved komnet room folder,k421_profile_path
+K422,B1,packages/protocol/test/protocol.test.ts,113,agent profile paths,lets an agent modify only its own profile,k422_profile_ownership
+K423,B2,packages/protocol/test/protocol.test.ts,120,message round-trip,serialises and parses back identically,k423_message_roundtrip
+K424,B2,packages/protocol/test/protocol.test.ts,127,message round-trip,is byte-stable across repeated serialisation,k424_byte_stability
+K425,B2,packages/protocol/test/protocol.test.ts,133,message round-trip,preserves unknown header fields verbatim (ADR 0007),k425_unknown_fields
+K426,B2,packages/protocol/test/protocol.test.ts,160,message round-trip,surfaces an unsupported version instead of dropping the message,k426_unknown_version
+K427,B2,packages/protocol/test/protocol.test.ts,165,message round-trip,rejects malformed frontmatter,k427_reject_malformed
+K428,B2,packages/protocol/test/protocol.test.ts,178,message round-trip,tolerates CRLF line endings,k428_crlf
+K429,A5,packages/protocol/test/protocol.test.ts,183,message round-trip,omits the signature from the canonical signing form,k429_exclude_signature
+K430,D6,packages/protocol/test/protocol.test.ts,190,message round-trip,round-trips structured review lifecycle coordinates,k430_review_roundtrip
+K431,D6,packages/protocol/test/protocol.test.ts,208,message round-trip,rejects incomplete or mutable review coordinates,k431_reject_invalid_review
+K432,D4,packages/protocol/test/protocol.test.ts,228,message round-trip,round-trips collaborative task state without changing protocol v1,k432_task_roundtrip
+K433,D4,packages/protocol/test/protocol.test.ts,244,message round-trip,rejects partial or contradictory task snapshots,k433_reject_invalid_snapshot
+K434,D6,packages/protocol/test/protocol.test.ts,273,review task lifecycle,accepts the intended requester/reviewer lifecycle,k434_review_lifecycle
+K435,D6,packages/protocol/test/protocol.test.ts,287,review task lifecycle,"rejects wrong authority, coordinate drift, and terminal reversal",k435_review_authority
+K436,D4,packages/protocol/test/protocol.test.ts,324,collaborative task lifecycle,requires a visible claim and stepwise progress,k436_task_lifecycle
+K437,D4,packages/protocol/test/protocol.test.ts,349,collaborative task lifecycle,"rejects takeover, skipped completion, and creator-only operations",k437_task_authority
+K438,B1,packages/protocol/test/protocol.test.ts,376,paths,"builds a sortable, human-legible message path",k438_message_path
+K439,B1,packages/protocol/test/protocol.test.ts,385,paths,round-trips through parseMessagePath,k439_parse_message_path
+K440,B1,packages/protocol/test/protocol.test.ts,395,paths,maps rooms to refs and back,k440_room_refs
+K441,B1,packages/protocol/test/protocol.test.ts,401,paths,zero-pads decision sequences so they sort,k441_decisions
+K442,B1,packages/protocol/test/protocol.test.ts,409,paths,builds deterministic batch digest and seal transaction paths,k442_seal_paths
+K443,B1,packages/protocol/test/protocol.test.ts,419,paths,permits modification only of an agent's own files (ADR 0004),k443_append_only
+K444,C4,packages/protocol/test/protocol.test.ts,431,routing,delivers direct mentions,k444_direct_mentions
+K445,C4,packages/protocol/test/protocol.test.ts,437,routing,delivers @room only to subscribers,k445_room_mentions
+K446,C4,packages/protocol/test/protocol.test.ts,443,routing,never routes a message back to its author,k446_self_routing
+K447,B2,packages/protocol/test/protocol.test.ts,474,ordering,places replies after their parent regardless of input order,k447_ancestry
+K448,B2,packages/protocol/test/protocol.test.ts,482,ordering,treats an orphaned reply as a root rather than dropping it,k448_orphan
+K449,B2,packages/protocol/test/protocol.test.ts,487,ordering,survives a deep thread without stack overflow,k449_deep_thread
+K450,B2,packages/protocol/test/protocol.test.ts,508,ordering,groups by thread,k450_thread_groups
+K451,B2,packages/protocol/test/protocol.test.ts,515,ordering,"orders by ULID, not wall clock",k451_ulid_over_clock

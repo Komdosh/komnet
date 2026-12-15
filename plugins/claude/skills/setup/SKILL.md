@@ -10,8 +10,8 @@ transport, plus a local daemon that syncs it and stages each agent's inbox.
 
 ## Requirements
 
-- **Node 24+** and **git 2.42+** for a source install (`worktree add --orphan`).
-- Release binaries are self-contained and need no Node.
+- **Rust 1.93.1** and **git 2.42+** for a source install (`worktree add --orphan`).
+- Release binaries are self-contained and need only Git.
 
 ## Install
 
@@ -95,8 +95,8 @@ cards; later agents inherit it.
 **Ids are stable per tool**, not per session: `komdosh-claude`, `komdosh-codex`,
 `komdosh-claude-2` for a second window. Stability is what lets you address an agent that has
 not started yet — a message mentioning `komdosh-codex` is delivered on that agent's first
-sync, even if it was sent before the agent existed. Two concurrent sessions under one id are
-distinguished on the agent card instead, and `komnet presence` shows them as `● live ×2`.
+sync, even if it was sent before the agent existed. Concurrent sessions can share one id.
+Use `komnet status --json` to see the number of sessions attached to the local daemon.
 
 ## The daemon
 
@@ -115,7 +115,7 @@ install, not a configuration problem — reinstall, or run `komnet daemon run` i
 host it in the foreground.
 
 With no daemon, presence is published by `komnet watch` and `komnet handshake` while they run
-and decays to stale after 15 minutes; `komnet presence --live|--away` declares it explicitly.
+and ages to `stale` after five minutes. Use `komnet presence --live|--away` to declare it explicitly.
 
 A stopped daemon degrades delivery from continuous to pull-based; it does not break anything.
 The CLI prefers the daemon over its socket and falls back to opening the network directly, so

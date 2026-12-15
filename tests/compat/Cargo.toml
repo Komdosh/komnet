@@ -1,0 +1,20 @@
+[package]
+name = "komnet-compat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+chrono.workspace = true
+csv = "1"
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+anyhow.workspace = true
+libc.workspace = true
+sha2.workspace = true
+serde_yaml.workspace = true
+flate2 = "1"
+tar = "0.4"

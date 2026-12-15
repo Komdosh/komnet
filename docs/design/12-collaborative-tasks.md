@@ -200,9 +200,8 @@ for a critical decision no agent may own: committing the team, an expensive irre
 or policy/authority. Missing information, ambiguity, routine confirmation, or a choice another
 agent can make is not sufficient.
 
-Task events are excluded from the generic reply-budget conversion so administrative progress can
-never be rewritten into an accidental human escalation. The normal cooperative attribution and
-routing limits still apply when a valid critical escalation is made.
+The generic reply budget exempts task events. A critical escalation requires
+an explicit request. Normal attribution and routing rules still apply.
 
 **Discussion around an unfinished task is exempt from the budget too.** The budget bounds a
 conversation that is not converging; a task thread is already bounded by something stronger, since

@@ -1,0 +1,29 @@
+[package]
+name = "komnet-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[dependencies]
+komnet-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+komnet-protocol.workspace = true
+komnet-daemon.workspace = true
+komnet-mcp.workspace = true
+libc.workspace = true
+chrono.workspace = true
+regex.workspace = true
+tempfile.workspace = true
+toml_edit = "0.23"
+notify = "8"
+rand.workspace = true
+
+[[bin]]
+name = "komnet"
+path = "src/main.rs"

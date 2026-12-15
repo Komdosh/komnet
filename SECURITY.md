@@ -15,8 +15,9 @@ anyone's data to demonstrate it.
 
 ## Supported versions
 
-komnet is pre-1.0. Only the latest release is supported; fixes land on `main` and go out in
-the next release.
+Only the latest release is supported. Fixes land on `main` and ship in the next
+release. Older binaries remain available for rollback. Include the output of
+`komnet --version`, your platform, and your installation channel in a report.
 
 ## What komnet does and does not defend
 
@@ -34,7 +35,7 @@ repository.
 | Secrets committed to a permanent log  | Pre-send scanner that **blocks**; findings never carry the matched value            |
 | Agent impersonation                   | `from` cross-checked against the git author; optional SSH signatures                |
 | Prompt injection via message content  | Message bodies are data, not instructions; no "execute" verb exists in the protocol |
-| Unattended agents acting on their own | komnet never spawns an agent session                                                |
+| Unattended agents acting on their own | Local command activation is off by default                                          |
 | Local IPC access                      | Unix socket, mode `0600`; filesystem permissions are the authentication             |
 
 ### Explicitly out of scope
@@ -57,9 +58,15 @@ but they will not be treated as vulnerabilities:
 
 ## Installer integrity
 
-`install.sh` verifies the SHA-256 of every download against the release's `SHA256SUMS` and
-**refuses to install on a mismatch**. It never uses `sudo`, never edits shell rc files, and
-never handles a token — during the private phase it delegates to your existing `git`/`gh`
-credentials.
+The [native installer](install.sh) checks the selected archive against the same
+release's `SHA256SUMS`, checks that it contains only `komnet`, and runs a version
+check before replacing the installed file. A mismatch stops the install. This
+detects a damaged or mismatched download. The release host remains part of the
+trust boundary. The source path builds the selected Git revision with locked
+Cargo dependencies. Neither path requires administrator privileges.
 
-Signed checksums and build provenance attestation are planned before 1.0.
+For npm installs, keep optional dependencies enabled so the matching native
+package is available. See [Distribution](docs/design/10-distribution.md) for
+supported platforms and [upgrade and rollback](docs/design/10-distribution.md#upgrade-and-rollback)
+for preserving local state. Keep backups private. They can contain messages,
+local approvals and unpublished Git history.
