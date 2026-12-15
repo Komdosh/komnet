@@ -41,7 +41,7 @@ export class Network {
     }
     return this.#request('answer', [id, body, confirmation]);
   }
-  send(room, input, extraRules) { return this.#request('send', [room, input, regexRules(extraRules)]); }
+  async send(room, input, extraRules) { return this.#request('send', [room, input, regexMatches(input.body, extraRules)]); }
   close() { this.#closed = true; this.state.close(); }
   static {
     for (const method of ['inbox','updateInboxItem','health','surroundings']) {

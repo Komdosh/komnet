@@ -266,10 +266,12 @@ if ("MCP_SERVER_VERSION" in actual) assert.equal(actual.MCP_SERVER_VERSION,"{ver
             }
             println!("{package} consumers passed");
         }
-        let git = fs::read_to_string("crates/node/interop/git.test.inc")?;
-        run(self
-            .command("node", "local")
-            .args(["--input-type=module", "-e", &git]))?;
+        for suite in ["git", "rules"] {
+            let code = fs::read_to_string(format!("crates/node/interop/{suite}.test.inc"))?;
+            run(self
+                .command("node", "local")
+                .args(["--input-type=module", "-e", &code]))?;
+        }
         declarations
             .push_str("// @ts-expect-error: numeric IDs are invalid\nprotocol_ulidTime(1);\n");
         fs::write(self.dir.path().join("local/consumer.mts"), declarations)?;

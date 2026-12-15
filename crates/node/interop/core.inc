@@ -27,12 +27,34 @@ function asCoreError(error) {
   if (Type) { Object.setPrototypeOf(error, Type.prototype); error.name = Type.name; }
   return error;
 }
-function regexRules(rules) {
-  return rules?.map(({pattern,...rest}) => ({...rest, pattern:(pattern.ignoreCase?'(?i)':'')+pattern.source}));
+// Keep caller-owned RegExp semantics in the JS engine. Only match locations
+// cross the adapter alongside the original text. Rust filters and reports them.
+function regexMatches(text, rules) {
+  if (!rules?.length) return [];
+  const matches = [];
+  const lines = text.split('\n');
+  for (const {name, pattern, entropyGated} of rules) {
+    const re = new RegExp(pattern, pattern.hasIndices ? pattern.flags : pattern.flags + 'd');
+    let offset = 0;
+    for (const [index, line] of lines.entries()) {
+      pattern.lastIndex = 0;
+      // The iterator also advances correctly for empty Unicode matches.
+      for (const match of re[Symbol.matchAll](line)) {
+        if (!match[0].length) continue;
+        const [start, end] = match.indices[1] ?? match.indices[0];
+        matches.push({name, entropyGated, line:index + 1, column:match.index + 1,
+          capture:[offset + start, offset + end]});
+        if (pattern.sticky && !pattern.global) pattern.lastIndex = match.indices[0][1];
+      }
+      offset += line.length + 1;
+    }
+  }
+  return matches;
 }
 const syncApi = name => (...args) => { try { return call(name,...args); } catch (e) { throw asCoreError(e); } };
-export const scanForSecrets = (text,options) => call('scanForSecrets',text,{...options,extraRules:regexRules(options?.extraRules)});
-export const hasSecrets = (text,options) => call('hasSecrets',text,{...options,extraRules:regexRules(options?.extraRules)});
+const scanOptions = (text,options) => ({minEntropy:options?.minEntropy, matches:regexMatches(text, options?.extraRules)});
+export const scanForSecrets = (text,options) => call('scanForSecrets',text,scanOptions(text,options));
+export const hasSecrets = (text,options) => call('hasSecrets',text,scanOptions(text,options));
 export const describeError = e => e instanceof Error ? e.message : String(e);
 export const failureBackoff = (n,policy,rand=Math.random) => call('failureBackoff',n,policy,rand());
 export const steadyPollDelay = (ms,ratio,rand=Math.random) => call('steadyPollDelay',ms,ratio,rand());
@@ -45,7 +67,7 @@ export const diffRoomHeads = (known,remote,rooms) => call('diffRoomHeads',Object
 export const shouldDeliverMessage = (m,id,rooms,machine) => call('shouldDeliverMessage',m,id,[...rooms],machine);
 export const saveConfig = async (...args) => { await invoke('saveConfig',...args); };
 export const collectRoomUpdate = async (repo,change) => {
-  const v=await invoke('collectRoomUpdate',repo.gitDir,change);
+  const v=await invokeNetwork(repo.runner, 'collectRoomUpdate', repo.gitDir, change);
   v.commitAuthors=new Map(Object.entries(v.commitAuthors));
   for (const u of v.unreadable) u.error=new Error(u.error);
   return v;

@@ -196,11 +196,11 @@ pub fn invoke(name: &str, args: &[V]) -> Result<V> {
         "humanAge" => json!(age(a.as_f64().unwrap_or_default())),
         "shannonEntropy" => json!(policy::entropy(s(a))),
         "scanForSecrets" | "hasSecrets" => {
-            let rules = arr(&b["extraRules"])
-                .iter()
-                .map(|x| Ok((s(&x["name"]), regex::Regex::new(s(&x["pattern"]))?)))
-                .collect::<Result<Vec<_>>>()?;
-            let findings = policy::scan_with(s(a), &rules, b["minEntropy"].as_f64().unwrap_or(3.2));
+            let findings = policy::scan_matches(
+                s(a),
+                arr(&b["matches"]),
+                b["minEntropy"].as_f64().unwrap_or(3.2),
+            )?;
             if name == "hasSecrets" {
                 json!(!findings.is_empty())
             } else {

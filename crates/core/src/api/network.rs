@@ -80,18 +80,10 @@ pub(super) fn invoke(method: &str, context: &V, args: &[V]) -> Result<V> {
         "leaveRoom" => "roomLeave",
         "readRoomConfig" => "roomShow",
         "send" => {
-            if c.is_array() && s(&b["forceUnsafe"]).trim().is_empty() {
-                let findings = super::invoke(
-                    "scanForSecrets",
-                    &[b["body"].clone(), json!({"extraRules":c})],
-                )?;
-                if !arr(&findings).is_empty() {
-                    return Err(Failure(
-                        "SECRET_DETECTED",
-                        format!("refusing to send: possible secret detected — {findings}"),
-                    )
-                    .into());
-                }
+            if !arr(c).is_empty() && s(&b["forceUnsafe"]).trim().is_empty() {
+                n.require(room, "send to")?;
+                let body = b["body"].as_str().context("body is required")?;
+                policy::check_findings(policy::scan_matches(body, arr(c), 3.2)?)?;
             }
             return n.send(room, b, b["authorKind"] == "human");
         }

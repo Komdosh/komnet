@@ -41,6 +41,12 @@ pub fn entropy(value: &str) -> f64 {
         })
         .sum()
 }
+fn reportable(value: &str, gated: bool, min_entropy: f64) -> bool {
+    !PLACEHOLDER.is_match(value)
+        && value.chars().collect::<BTreeSet<_>>().len() > 2
+        && (!gated || entropy(value) >= min_entropy)
+}
+
 pub fn scan(text: &str) -> Vec<V> {
     scan_with(text, &[], 3.2)
 }
@@ -52,9 +58,7 @@ pub fn scan_with(text: &str, extra: &[(&str, Regex)], min_entropy: f64) -> Vec<V
                 let whole = m.get(0).unwrap();
                 let value = m.get(1).unwrap_or(whole).as_str();
                 if whole.is_empty()
-                    || PLACEHOLDER.is_match(value)
-                    || value.chars().collect::<BTreeSet<_>>().len() <= 2
-                    || *name == "credential-assignment" && entropy(value) < min_entropy
+                    || !reportable(value, *name == "credential-assignment", min_entropy)
                 {
                     continue;
                 }
@@ -65,8 +69,46 @@ pub fn scan_with(text: &str, extra: &[(&str, Regex)], min_entropy: f64) -> Vec<V
     findings.sort_by_key(|x| (x["line"].as_u64(), x["column"].as_u64()));
     findings
 }
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RuleMatch<'a> {
+    name: &'a str,
+    entropy_gated: Option<bool>,
+    line: usize,
+    column: usize,
+    capture: [usize; 2],
+}
+
+pub(crate) fn scan_matches(text: &str, matches: &[V], min_entropy: f64) -> Result<Vec<V>> {
+    use serde::Deserialize;
+
+    let mut findings = scan_with(text, &[], min_entropy);
+    if matches.is_empty() {
+        return Ok(findings);
+    }
+    // RegExp indices count UTF-16 code units, including those in preceding lines.
+    let units: Vec<_> = text.encode_utf16().collect();
+    for candidate in matches {
+        let m = RuleMatch::deserialize(candidate)?;
+        let [start, end] = m.capture;
+        let capture = units.get(start..end).context("invalid rule match range")?;
+        if reportable(
+            &String::from_utf16_lossy(capture),
+            m.entropy_gated == Some(true),
+            min_entropy,
+        ) {
+            findings.push(json!({"rule":m.name,"line":m.line,"column":m.column}));
+        }
+    }
+    findings.sort_by_key(|x| (x["line"].as_u64(), x["column"].as_u64()));
+    Ok(findings)
+}
+
 pub fn check(text: &str) -> Result<()> {
-    let findings = scan(text);
+    check_findings(scan(text))
+}
+
+pub(crate) fn check_findings(findings: Vec<V>) -> Result<()> {
     if !findings.is_empty() {
         let summary = findings
             .iter()
