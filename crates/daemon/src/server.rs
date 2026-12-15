@@ -18,6 +18,18 @@ use tokio::{
     task::JoinSet,
 };
 
+// A full request queue can prevent the reader from reaching EOF while all
+// handlers wait for the caller's inbox. Observe hangup without consuming the
+// next frame. Readable readiness can persist while queued data remains unread.
+async fn peer_closed(socket: &UnixStream) {
+    while let Ok(ready) = socket.ready(tokio::io::Interest::READABLE).await {
+        if ready.is_read_closed() || ready.is_error() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 pub struct Options {
     pub home: PathBuf,
     pub notifier: String,
@@ -585,7 +597,7 @@ impl Daemon {
         let (send, mut requests) = mpsc::channel(2);
         let (connected, peer) = watch::channel(());
         tokio::spawn(async move {
-            let _connected = connected;
+            let mut connected = Some(connected);
             let mut buf = [0; 8192];
             let mut framer = Framer::default();
             loop {
@@ -600,12 +612,21 @@ impl Daemon {
                 match framer.push(&buf[..n]) {
                     Ok(lines) => {
                         for line in lines {
-                            if send.send(Ok(line)).await.is_err() {
-                                return;
-                            }
+                            let permit = tokio::select! {
+                                biased;
+                                result = send.reserve() => result,
+                                _ = peer_closed(reader.as_ref()), if connected.is_some() => {
+                                    // Cancel waits while retaining already received requests.
+                                    connected.take();
+                                    send.reserve().await
+                                }
+                            };
+                            let Ok(permit) = permit else { return };
+                            permit.send(Ok(line));
                         }
                     }
                     Err(e) => {
+                        drop(connected);
                         let _ = send.send(Err(e)).await;
                         break;
                     }

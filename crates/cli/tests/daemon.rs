@@ -628,6 +628,32 @@ fn peer_and_shutdown_cancel_inbox_waits() {
 }
 
 #[test]
+fn saturated_inbox_waits_release_presence_on_disconnect() {
+    let t = Test::pair();
+    let d = Running::start(&t);
+    let mut observer = d.client();
+    let socket = UnixStream::connect(t.home("bob/daemon.sock")).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut io = BufReader::new(socket);
+    writeln!(io.get_mut(), "{}", json!({"id":1,"method":"sessionOpen"})).unwrap();
+    let mut line = String::new();
+    io.read_line(&mut line).unwrap();
+    assert_eq!(parse(&line)["result"]["sessions"], 1);
+    // Fill the sixteen handlers and two queued frames, then block the reader.
+    let mut frames = Vec::new();
+    for id in 2..=20 {
+        writeln!(&mut frames, "{}", json!({"id":id,"method":"waitInbox","params":{"query":{"timeoutMs":60000,"pollMs":60000}}})).unwrap();
+    }
+    io.get_mut().write_all(&frames).unwrap();
+    sleep(Duration::from_millis(300));
+    assert_eq!(sessions(&mut observer, "team"), 1);
+    drop(io);
+    eventually(|| sessions(&mut observer, "team") == 0);
+}
+
+#[test]
 fn mismatched_daemon_identity_and_stale_version() {
     let t = Test::pair();
     for mismatched in [true, false] {
