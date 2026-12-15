@@ -54,7 +54,19 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SHA"
       - name: Install ShellCheck on macOS
         if: runner.os == 'macOS'
-        run: command -v shellcheck || brew install shellcheck
+        run: |
+          set -eu
+          case "$(uname -m)" in
+            arm64) cpu=aarch64; digest=339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f ;;
+            x86_64) cpu=x86_64; digest=c2c15e08df0e8fbc374c335b230a7ee958c313fa5714817a59aa59f1aa594f51 ;;
+            *) exit 2 ;;
+          esac
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.$cpu.tar.gz" -o shellcheck.tar.gz
+          echo "$digest  shellcheck.tar.gz" | shasum -a 256 -c -
+          tar xzf shellcheck.tar.gz shellcheck-v0.11.0/shellcheck
+          ./shellcheck-v0.11.0/shellcheck --version
+          echo "$RUNNER_TEMP/shellcheck-v0.11.0" >> "$GITHUB_PATH"
       - name: Fetch the pinned client for the mixed-version tests
         env:
           GH_TOKEN: ${{ github.token }}
