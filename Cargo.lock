@@ -557,6 +557,7 @@ dependencies = [
  "komnet-core",
  "komnet-daemon",
  "komnet-protocol",
+ "libc",
  "serde_json",
  "tempfile",
  "tokio",

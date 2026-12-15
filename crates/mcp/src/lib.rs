@@ -1,6 +1,7 @@
 pub const MCP_SERVER_NAME: &str = "komnet";
 pub const MCP_SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const GUIDE: &str = include_str!("instructions.txt");
+mod pipe;
 mod tools;
 use anyhow::{Result, bail};
 use komnet_daemon::{Backend, Connection, Method};
@@ -153,7 +154,7 @@ fn run_stdio(
             ))
             .unwrap_or_default()
     );
-    let mut out = io::stdout().lock();
+    let mut out = pipe::Ready(io::stdout().lock());
     let mut respond = |line: String| -> Result<()> {
         if line.trim().is_empty() {
             return Ok(());
@@ -169,7 +170,8 @@ fn run_stdio(
         Ok(())
     };
     if !standalone {
-        for line in io::stdin().lock().lines() {
+        let reader = io::BufReader::new(pipe::Ready(io::stdin().lock()));
+        for line in reader.lines() {
             respond(line?)?;
         }
         return Ok(());
