@@ -63,7 +63,7 @@ fn gateway_round_trip() {
     #[cfg(unix)]
     let key = key(&t);
     #[cfg(windows)]
-    let key = q["replyKey"].as_str().unwrap();
+    let key = q["replyKey"].as_str().unwrap().to_owned();
     assert!(key.parse::<u32>().is_ok());
     assert_eq!(q["replyKey"], key);
     let file = q["file"].as_str().unwrap();

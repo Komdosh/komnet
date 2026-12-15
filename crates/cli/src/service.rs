@@ -1,7 +1,10 @@
 use super::*;
 use komnet_daemon::{Client, Options, supervisor};
+#[cfg(any(test, unix))]
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 use std::{
-    process::{Command, Stdio},
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -9,6 +12,8 @@ use std::{
 pub fn probe(home: &Path) -> Option<V> {
     Client::connect(home).ok()?.ping().ok()
 }
+
+#[cfg(any(test, unix))]
 pub fn entry(program: &Path) -> Command {
     let mut cmd = Command::new(program);
     cmd.args(["daemon", "run"]);
@@ -30,28 +35,35 @@ pub fn command(a: &Args, executable: Option<&Path>) -> Result<i32> {
                 out!("already running");
                 return Ok(0);
             }
-            let mut cmd = entry(
-                &executable
-                    .map(Path::to_owned)
-                    .map_or_else(env::current_exe, Ok)?,
-            );
+            let program = executable
+                .map(Path::to_owned)
+                .map_or_else(env::current_exe, Ok)?;
             #[cfg(unix)]
-            std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+            let mut child = {
+                use std::os::unix::process::CommandExt;
+                entry(&program)
+                    .process_group(0)
+                    .env("KOMNET_HOME", home)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()?
+            };
+            #[cfg(unix)]
+            let pid = child.id();
             #[cfg(windows)]
-            std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x08000000); // CREATE_NO_WINDOW
-            let mut child = cmd
-                .env("KOMNET_HOME", home)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()?;
+            let pid = komnet_daemon::windows::spawn_daemon(&program, home)?;
             for _ in 0..40 {
                 sleep(Duration::from_millis(100));
                 if probe(home).is_some() {
-                    out!("✓ running (pid {})", child.id());
+                    out!("✓ running (pid {pid})");
                     return Ok(0);
                 }
-                if child.try_wait()?.is_some() {
+                #[cfg(unix)]
+                let exited = child.try_wait()?.is_some();
+                #[cfg(windows)]
+                let exited = !komnet_core::process_alive(pid as i32);
+                if exited {
                     break;
                 }
             }

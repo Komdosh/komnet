@@ -218,3 +218,51 @@ pub(crate) fn read_chunk(
         socket.pipe.try_read(buf)
     })
 }
+
+/// A caller may itself have inheritable stdout/stderr (PowerShell pipelines,
+/// npm or a supervisor). Redirecting stdio alone would leave the original
+/// pipe handles open until the daemon exited and block the caller on EOF.
+pub fn spawn_daemon(program: &Path, home: &Path) -> io::Result<u32> {
+    use std::{os::windows::ffi::OsStrExt, ptr::null};
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{CREATE_NO_WINDOW, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW},
+    };
+    let path: Vec<u16> = program.as_os_str().encode_wide().chain([0]).collect();
+    let home = home.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    if !program.is_absolute() || home.contains(['\0', '"']) || path[..path.len() - 1].contains(&0) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    // Backslashes immediately before the closing quote must be doubled.
+    let trailing = &home[home.trim_end_matches('\\').len()..];
+    let mut args: Vec<u16> = format!("komnet.exe daemon run \"--home={home}{trailing}\"\0")
+        .encode_utf16()
+        .collect();
+    let startup = STARTUPINFOW {
+        cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut child = PROCESS_INFORMATION::default();
+    // SAFETY: explicit executable, terminated buffers and writable command
+    // line. Do not inherit ANY handles. Both returned handles are ours.
+    unsafe {
+        if CreateProcessW(
+            path.as_ptr(),
+            args.as_mut_ptr(),
+            null(),
+            null(),
+            0,
+            CREATE_NO_WINDOW,
+            null(),
+            null(),
+            &startup,
+            &mut child,
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+    }
+    Ok(child.dwProcessId)
+}
