@@ -1,7 +1,10 @@
 //! Exercise the real user supervisor only on an empty, disposable hosted runner.
 //! Local tests substitute inert launchctl and systemctl recorders.
+#[cfg(unix)]
 use anyhow::{Context, Result, bail, ensure};
+#[cfg(unix)]
 use komnet_daemon::{Client, supervisor};
+#[cfg(unix)]
 use std::{
     env, fs,
     os::unix::fs::symlink,
@@ -11,6 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(unix)]
 fn process(binary: &Path) -> Command {
     let mut cmd = Command::new(binary);
     cmd.env_clear();
@@ -36,6 +40,7 @@ fn process(binary: &Path) -> Command {
         .env("GIT_COMMITTER_EMAIL", "test@komnet.invalid");
     cmd
 }
+#[cfg(unix)]
 fn checked(cmd: &mut Command) -> Result<String> {
     let out = cmd.output()?;
     ensure!(
@@ -49,12 +54,14 @@ fn checked(cmd: &mut Command) -> Result<String> {
     Ok(String::from_utf8(out.stdout)?)
 }
 
+#[cfg(unix)]
 struct Installed {
     binary: PathBuf,
     link: PathBuf,
     fixture: PathBuf,
     active: bool,
 }
+#[cfg(unix)]
 impl Drop for Installed {
     fn drop(&mut self) {
         if self.active {
@@ -71,6 +78,7 @@ impl Drop for Installed {
     }
 }
 
+#[cfg(unix)]
 fn wait_for(home: &Path, mode: &str, mut predicate: impl FnMut(Option<u64>) -> bool) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
@@ -89,6 +97,7 @@ fn wait_for(home: &Path, mode: &str, mut predicate: impl FnMut(Option<u64>) -> b
     }
 }
 
+#[cfg(unix)]
 fn main() -> Result<()> {
     ensure!(
         env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
@@ -226,4 +235,9 @@ fn main() -> Result<()> {
     installed.active = false;
     println!("{kind} removed service and repeated removal passed");
     Ok(())
+}
+
+#[cfg(windows)]
+fn main() -> anyhow::Result<()> {
+    anyhow::bail!("Use packaging/windows.ps1 for the Windows service check")
 }

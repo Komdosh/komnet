@@ -3,13 +3,14 @@ use common::*;
 use serde_json::json;
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
-    os::unix::fs::PermissionsExt,
-    path::Path,
+    io::{BufRead, BufReader},
     process::Stdio,
     time::Duration,
 };
 
+#[cfg(unix)]
+use std::{io::Write, os::unix::fs::PermissionsExt, path::Path};
+#[cfg(unix)]
 fn key(t: &Test) -> String {
     let mut c = t
         .process("cksum")
@@ -59,7 +60,11 @@ fn gateway_round_trip() {
     let q = parse(&queued);
     assert_eq!(q["session"], "debug-tab");
     assert_eq!(q["state"], "queued");
+    #[cfg(unix)]
     let key = key(&t);
+    #[cfg(windows)]
+    let key = q["replyKey"].as_str().unwrap();
+    assert!(key.parse::<u32>().is_ok());
     assert_eq!(q["replyKey"], key);
     let file = q["file"].as_str().unwrap();
     assert!(
@@ -71,6 +76,7 @@ fn gateway_round_trip() {
         "{file}"
     );
     let path = root.join("requests").join(file);
+    #[cfg(unix)]
     assert_eq!(
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o600
@@ -176,6 +182,7 @@ fn relay_claims_and_announces_metadata_only() {
     )
 }
 #[test]
+#[cfg(unix)]
 fn plugin_hooks_silent_at_rest() {
     let t = Test::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
@@ -242,6 +249,7 @@ fn relay_announces_one_outage_and_recovery() {
     );
 }
 
+#[cfg(unix)]
 fn install_tree(src: &Path, destination: &Path) {
     fs::create_dir_all(destination).unwrap();
     for entry in fs::read_dir(src).unwrap() {
@@ -258,6 +266,7 @@ fn install_tree(src: &Path, destination: &Path) {
 }
 
 #[test]
+#[cfg(unix)]
 fn install_local_marketplace_and_exercise_declared_hooks() {
     let t = Test::pair();
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

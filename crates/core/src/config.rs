@@ -124,8 +124,17 @@ pub fn save(home: &Path, cfg: &V) -> Result<()> {
     )
 }
 pub fn binding<'a>(cfg: &'a V, cwd: &Path) -> Option<(&'a String, &'a V)> {
-    cfg["projects"]
-        .as_object()?
+    let projects = cfg["projects"].as_object()?;
+    if projects.is_empty() {
+        return None;
+    }
+    // Windows canonical paths use a verbatim drive or UNC prefix. Compare
+    // both sides in the same form that project bind persisted.
+    #[cfg(windows)]
+    let canonical = cwd.canonicalize().ok();
+    #[cfg(windows)]
+    let cwd = canonical.as_deref().unwrap_or(cwd);
+    projects
         .iter()
         .filter(|(p, _)| cwd.starts_with(p))
         .max_by_key(|(p, _)| p.len())

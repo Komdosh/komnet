@@ -16,6 +16,7 @@ $sums = 'dist-bin/SHA256SUMS'
 "$($manifest.digest)  $($manifest.file)" | Set-Content $sums -Encoding ascii
 $install = @{Version=$manifest.version; SourceDirectory=(Resolve-Path dist-bin).Path; InstallDir=$bin; NoPath=$true}
 function Invoke-Komnet {
+    Write-Host "Running komnet $args"
     $out = & $exe @args
     if ($LASTEXITCODE -ne 0) { throw "Failed to run komnet $args" }
     return $out

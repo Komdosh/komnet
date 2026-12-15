@@ -64,7 +64,10 @@ impl Test {
         );
     }
     pub fn home(&self, agent: &str) -> PathBuf {
-        self.root.path().join(agent)
+        let path = self.root.path().join(agent);
+        #[cfg(windows)]
+        let path = path.components().collect();
+        path
     }
     pub fn init(&self, agent: &str) {
         self.run(

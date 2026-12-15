@@ -93,9 +93,24 @@ person are parked for an explicit relay instead of being silently answered by an
 ## Install
 
 Install the native executable and put it on your `PATH` before connecting an editor.
-Use **Git 2.42+** and a private transport repository. The release installer selects
-macOS or Linux on x64 or ARM64, verifies the archive against the release checksums,
-and installs to `~/.local/bin`. The native executable runs without Node.js.
+Use **Git 2.42+** and a private transport repository. Native releases support x64
+and ARM64 on Windows, macOS and Linux. Both installers verify the release checksum.
+The native executable runs without Node.js.
+
+**Windows** requires Git for Windows and PowerShell. Download the installer,
+review it and run it from a user account.
+
+```powershell
+Invoke-WebRequest https://github.com/Komdosh/komnet/releases/latest/download/install.ps1 -OutFile install.ps1
+.\install.ps1
+komnet --version
+```
+
+The [Windows installer](docs/design/10-distribution.md#windows) adds
+`%LOCALAPPDATA%\Programs\Komnet` to the user `PATH`. Restart open editors
+to pick up the change.
+
+**macOS and Linux** use the shell installer. It installs to `~/.local/bin`.
 
 ```console
 curl -fsSL https://github.com/Komdosh/komnet/releases/latest/download/install.sh | sh
@@ -420,7 +435,8 @@ Four rules carry the design:
    development.
 
 3. **The daemon stages work but never starts an agent.** `komnet daemon run` is a local process with a
-   Unix-socket API. It adapts its polling cadence, queues sends through outages, writes inbox
+   local API over a Windows named pipe or Unix socket. It adapts its polling cadence,
+   queues sends through outages, writes inbox
    files, raises notifications, and publishes session-derived presence. It never runs
    `claude`, `codex`, or another paid agent session.
 

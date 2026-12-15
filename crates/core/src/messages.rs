@@ -184,9 +184,9 @@ impl Network {
             for file in entries(&path)? {
                 if file.is_dir() {
                     stack.push(file);
-                } else if let Some(rel) = file.strip_prefix(&tree)?.to_str()
-                    && wire::is_message_path(rel)
-                    && let Ok(m) = wire::parse_message_at(&fs::read_to_string(&file)?, rel)
+                } else if let Some(rel) = transport::git_relative(&tree, &file)?
+                    && wire::is_message_path(&rel)
+                    && let Ok(m) = wire::parse_message_at(&fs::read_to_string(&file)?, &rel)
                     && m["header"]["room"] == room
                 {
                     messages.push(m);
@@ -481,7 +481,7 @@ impl Network {
                     "supersedes":v["supersedes"].as_str().filter(|x|*x!="null"),
                     "body":body.trim(),
                     "sealed":true,
-                    "path":path.strip_prefix(&record)?
+                    "path":transport::git_relative(&record,&path)?
                 }));
             }
         }

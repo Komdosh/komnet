@@ -4,7 +4,6 @@ use super::*;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     collections::{HashMap, HashSet},
-    process::{Command, Stdio},
     sync::mpsc,
     time::{Duration, Instant},
 };
@@ -56,28 +55,30 @@ fn project(flags: &Flags<'_>) -> Result<PathBuf> {
     }
     Ok(normalized)
 }
-fn key(path: &Path) -> Result<String> {
-    let mut child = Command::new("cksum")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .context("cannot compute project key: cksum is unavailable")?;
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(path.as_os_str().as_encoded_bytes())?;
-    let result = child.wait_with_output()?;
-    let output = std::str::from_utf8(&result.stdout)?;
-    let key = output
-        .split_whitespace()
-        .next()
-        .context("missing project key")?;
-    ensure!(
-        result.status.success() && key.bytes().all(|b| b.is_ascii_digit()),
-        "cannot compute project key: unexpected cksum output"
-    );
-    Ok(key.into())
+// Keep the POSIX cksum keys used by existing relay queues without requiring
+// a Unix utility in a Windows editor's PATH.
+fn key(path: &Path) -> String {
+    fn update(mut crc: u32, byte: u8) -> u32 {
+        crc ^= u32::from(byte) << 24;
+        for _ in 0..8 {
+            crc = (crc << 1) ^ if crc >> 31 != 0 { 0x04c11db7 } else { 0 };
+        }
+        crc
+    }
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let mut crc = bytes.iter().copied().fold(0, update);
+    let mut len = bytes.len();
+    while len > 0 {
+        crc = update(crc, len as u8);
+        len >>= 8;
+    }
+    (!crc).to_string()
+}
+
+#[test]
+fn project_keys_match_posix_cksum() {
+    assert_eq!(key(Path::new("123456789")), "930766865");
+    assert_eq!(key(Path::new("")), "4294967295");
 }
 fn safe(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')
@@ -114,7 +115,7 @@ fn queue(root: &Path, flags: &Flags<'_>) -> Result<i32> {
         "gateway request directory does not exist: {}",
         dir.display()
     );
-    let reply_key = key(&project)?;
+    let reply_key = key(&project);
     let time = chrono::Utc::now();
     let stamp = time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let mut bytes = rand::random::<[u8; 16]>();
@@ -169,7 +170,7 @@ fn metadata(name: &str) -> V {
     json!({"file":name,"id":next(),"room":next(),"from":next()})
 }
 fn replies(root: &Path, flags: &Flags<'_>) -> Result<i32> {
-    let base = root.join("replies").join(key(&project(flags)?)?);
+    let base = root.join("replies").join(key(&project(flags)?));
     let dir = base.join("pending");
     let actions = flags
         .iter()

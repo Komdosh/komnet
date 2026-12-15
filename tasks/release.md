@@ -34,6 +34,8 @@ any process tests. Keep `dist-bin/komnet` available for existing packaging consu
 | `linux-arm64`  | `aarch64-unknown-linux-gnu` | `ubuntu-24.04-arm`                |
 | `darwin-x64`   | `x86_64-apple-darwin`       | `macos-15-intel`                  |
 | `darwin-arm64` | `aarch64-apple-darwin`      | `macos-15`                        |
+| `windows-x64` | `x86_64-pc-windows-msvc` | `windows-2025` |
+| `windows-arm64` | `aarch64-pc-windows-msvc` | `windows-11-arm` |
 
 Validate runner availability and actual CPU on each rehearsal. Pin deployment floors from
 known-working machines. Build against a compatible Linux sysroot and test on the oldest supported
@@ -50,11 +52,11 @@ the four existing GitHub asset names.
 - Run the pinned compiler and declared minimum, rustfmt, Clippy, workspace tests, all native
   targets, dependency/license checks, workflow validation, ShellCheck and link checks. Prove a
   **fresh** clone passes native verification with Node absent. Keep npm and Node-API tests in a
-  separate Linux/macOS Node 24/26 matrix after the port.
+  separate Linux, macOS and Windows Node 24/26 matrix.
 - Use the published v2.0.0 assets with recorded digests for mixed-version jobs. Keep old source
   reference builds isolated during development. After deletion, compare against pinned binaries,
   registry packages and data fixtures only. Reject missing expected tests and skipped targets.
-- Rehearse all four release builds, archive extraction, installer, package loads and MCP
+- Rehearse all six release builds, archive extraction, installer, package loads and MCP
   introspection before merging the cutover. Use the same reusable jobs as publication with
   writes disabled. Exercise broken inputs too. A missing target, stale metadata, bad digest,
   malformed release notes or wrong architecture must fail before publication.
@@ -64,9 +66,9 @@ the four existing GitHub asset names.
 
 ## 3. Native and npm packaging
 
-**GitHub.** Package one executable named `komnet` at each tar root. Emit
-`komnet-v<version>-<suffix>.tar.gz` for the four rows above, one `SHA256SUMS` listing all four,
-and the matching `install.sh`. Bind the artifact manifest to the commit, toolchain, target,
+**GitHub.** Package one executable named `komnet` (`komnet.exe` on Windows) at each tar root. Emit
+`komnet-v<version>-<suffix>.tar.gz` for the six rows above, one `SHA256SUMS` listing all six,
+and matching `install.sh` and `install.ps1`. Bind the artifact manifest to the commit, toolchain, target,
 version, digest and run. Validate the entire set before uploading. Keep release archives free
 of Node, npm add-ons and compiler dependencies.
 
@@ -77,6 +79,10 @@ Verify the exact checksum before extracting. Test missing and corrupt files. Mak
 build the selected Rust ref with locked Cargo dependencies and the existing HTTPS/SSH fallback.
 Replace the verified executable atomically. Preserve old `KOMNET_LIB_DIR` contents and the
 previous launcher for downgrade. Never edit shell startup files or require elevated privileges.
+
+On both Windows CPUs, verify PE headers, imports, checksum rejection, replacement,
+sign-in registration in an isolated profile, daemon restart, sealing and MCP over stdio.
+Install the matching `win32` npm package with all five staged library tarballs. Check each local resolution.
 
 **npm.** Keep `komnet`, `@komnet/protocol`, `@komnet/core`, `@komnet/daemon` and `@komnet/mcp`.
 Keep the `packages/<name>` directories as distribution metadata and README locations where
@@ -128,9 +134,9 @@ pin to the old plugin tag until the matching binary is installed. Exercise both 
    tag push. Resolve the peeled commit and verify its version again. Deduplicate concurrent
    attempts by tag. If an entry point lacks a verified build, rebuild and verify that tagged
    SHA with the same jobs. Never mix outputs from different builds of the same version.
-5. **Publish GitHub assets.** Use a draft to check all six files, notes and compare link.
+5. **Publish GitHub assets.** Use a draft to check all nine files, notes and compare link.
    Verify downloads and extraction by tag before making the release public. Verify the public
-   pinned installer and, for the newest stable release, `releases/latest/download/install.sh`.
+   pinned installer and, for the newest stable release, both installers under `releases/latest/download/`.
    Perform an actual clean install, `doctor` on a configured fixture, a two-home exchange,
    daemon start/stop and a stdio handshake. Record the release URL and digests.
 6. **Publish npm.** Restrict writes to the owning repository and `publishing` environment.

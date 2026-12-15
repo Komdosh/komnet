@@ -9,6 +9,10 @@ most importantly — **the invariants that must not break**.
 
 Use Git 2.42+ for orphan worktrees, a C compiler and linker for bundled SQLite,
 OpenSSH, and ShellCheck. On macOS install the command line developer tools.
+On Windows use Git for Windows and Visual Studio C++ Build Tools with the
+native MSVC compiler and Windows SDK for your CPU. Run `cargo xtask package`
+and `cargo test --locked --release -p komnet-cli`
+for the Windows checks. The full Unix gate below also uses shell fixtures.
 Rustup reads [rust-toolchain.toml](rust-toolchain.toml) and selects Rust 1.93.1,
 rustfmt, and Clippy. Keep [Cargo.lock](Cargo.lock) under version control.
 
@@ -174,7 +178,7 @@ cargo xtask version --notes
 
 The version decision uses the commits since the last release tag. The release
 workflow applies the selected version to a candidate tree, verifies that tree,
-and assembles four platform archives from the same revision. A dry run must
+and assembles six platform archives from the same revision. A dry run must
 leave tags and registries unchanged. Use the manual version input for the first
 Rust release and for minor or major releases. See the [release checklist](tasks/release.md)
 for release controls, validation and recovery.

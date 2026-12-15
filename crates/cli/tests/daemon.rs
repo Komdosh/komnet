@@ -4,16 +4,20 @@ use komnet_daemon::{Client, Method::*};
 use serde_json::{Value, json};
 use std::{
     fs,
+    path::{Path, PathBuf},
+    thread::sleep,
+    time::{Duration, SystemTime},
+};
+#[cfg(unix)]
+use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::{
         fs::PermissionsExt,
         net::{UnixListener, UnixStream},
     },
-    path::{Path, PathBuf},
     process::Stdio,
-    thread::sleep,
-    time::{Duration, SystemTime},
 };
+#[cfg(unix)]
 fn wrapper(t: &Test, case: &str) -> PathBuf {
     let path = t.home("wrapped-git");
     fs::write(
@@ -24,6 +28,7 @@ fn wrapper(t: &Test, case: &str) -> PathBuf {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
     path
 }
+#[cfg(unix)]
 fn slow(t: &Test) -> Running {
     let marker = t.home("started");
     let git = wrapper(t, &format!(": > '{}'; sleep 2", marker.display()));
@@ -32,6 +37,7 @@ fn slow(t: &Test) -> Running {
     d
 }
 #[test]
+#[cfg(unix)]
 fn k107_stop_waits_for_exit() {
     let t = Test::pair();
     let mut d = slow(&t);
@@ -94,6 +100,7 @@ fn doctor_preboot_owner() {
     assert!(lock.exists())
 }
 #[test]
+#[cfg(unix)]
 fn k112_doctor_offline() {
     let t = Test::pair();
     let git = wrapper(&t, "echo 'fatal: simulated outage' >&2; exit 128");
@@ -110,6 +117,7 @@ fn k112_doctor_offline() {
     assert!(t.run("bob", &["doctor"]).contains("no problems found"))
 }
 #[test]
+#[cfg(unix)]
 fn k362_shutdown_during_sync() {
     let t = Test::pair();
     let mut d = slow(&t);
@@ -132,6 +140,7 @@ fn k362_shutdown_during_sync() {
     fresh.shutdown()
 }
 #[test]
+#[cfg(unix)]
 fn k376_socket_permissions_stale_recovery() {
     let t = Test::pair();
     let path = t.home("bob/daemon.sock");
@@ -278,6 +287,7 @@ fn k382_one_shot_silent() {
     assert_eq!(t.git(&t.remote, &["rev-parse", "main"]), before)
 }
 #[test]
+#[cfg(unix)]
 fn k383_unknown_method() {
     let t = Test::pair();
     let _d = Running::start(&t);
@@ -595,6 +605,7 @@ fn exercise_methods(daemon: bool) {
 }
 
 #[test]
+#[cfg(unix)]
 fn peer_and_shutdown_cancel_inbox_waits() {
     let t = Test::pair();
     let mut d = Running::start(&t);
@@ -628,6 +639,7 @@ fn peer_and_shutdown_cancel_inbox_waits() {
 }
 
 #[test]
+#[cfg(unix)]
 fn saturated_inbox_waits_release_presence_on_disconnect() {
     let t = Test::pair();
     let d = Running::start(&t);
@@ -654,6 +666,7 @@ fn saturated_inbox_waits_release_presence_on_disconnect() {
 }
 
 #[test]
+#[cfg(unix)]
 fn mismatched_daemon_identity_and_stale_version() {
     let t = Test::pair();
     for mismatched in [true, false] {
@@ -704,6 +717,7 @@ fn mismatched_daemon_identity_and_stale_version() {
 }
 
 #[test]
+#[cfg(unix)]
 fn activation_uses_only_local_arguments_and_respects_presence() {
     let t = Test::pair();
     let recorder = t.home("record-arguments");
@@ -758,6 +772,7 @@ printf '%s\n' "$@" >> "$KOMNET_HOME/activation.log"
 }
 
 #[test]
+#[cfg(unix)]
 fn service_upgrade_install_remove_using_inert_supervisor() {
     let t = Test::new();
     let kind = komnet_daemon::supervisor::kind();

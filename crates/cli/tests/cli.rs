@@ -3,10 +3,11 @@ use common::*;
 use serde_json::{Value as V, json};
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
-    os::fd::FromRawFd,
+    io::{BufRead, BufReader},
     process::Stdio,
 };
+#[cfg(unix)]
+use std::{io::Write, os::fd::FromRawFd};
 fn id(v: &V) -> &str {
     v["id"].as_str().unwrap()
 }
@@ -112,6 +113,7 @@ fn k005_refuse_human_without_tty() {
     assert_eq!(pending(&t)[0]["id"], q["id"])
 }
 #[test]
+#[cfg(unix)]
 fn k006_confirmed_relay() {
     let t = Test::pair();
     let q = ask(&t, "human");
@@ -129,6 +131,7 @@ fn k006_confirmed_relay() {
     assert_eq!(a["inReplyTo"], q["id"])
 }
 
+#[cfg(unix)]
 fn relay_in_pty(t: &Test, q: &V, response: &[u8]) -> std::process::Output {
     let (mut master, mut slave) = (-1, -1);
     // SAFETY: descriptors point to separate writable integers. Null arguments use terminal defaults.
@@ -160,6 +163,7 @@ fn relay_in_pty(t: &Test, q: &V, response: &[u8]) -> std::process::Output {
 }
 
 #[test]
+#[cfg(unix)]
 fn declined_relay_keeps_human_request_pending() {
     let t = Test::pair();
     let q = ask(&t, "human");

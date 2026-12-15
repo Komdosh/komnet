@@ -99,6 +99,7 @@ set -eu
 url=${!#}
 case "$url" in
   *install.sh) cat install.sh ;;
+  *install.ps1) cat install.ps1 ;;
   *mcp-publisher*) cat "$HOME/mock.tar.gz" ;;
   *)
     if [[ $url == https://registry.npmjs.org/* ]]; then
@@ -147,6 +148,7 @@ case "$1" in
   *) exit 34 ;;
 esac
 SCRIPT
+echo 'fixture installer' > install.ps1
 cat > install.sh <<'SCRIPT'
 #!/bin/sh
 mkdir -p "$HOME/.local/bin"
@@ -206,9 +208,13 @@ mkdir -p dist-bin/{release,npm} "$HOME/package"
 for cpu in linux-x64 linux-arm64 darwin-arm64 darwin-x64; do
   tar -czf "dist-bin/release/komnet-$TAG-$cpu.tar.gz" -C "$HOME" komnet
 done
-cp install.sh dist-bin/release/
+cp "$HOME/komnet" "$HOME/komnet.exe"
+for cpu in windows-x64 windows-arm64; do
+  tar -czf "dist-bin/release/komnet-$TAG-$cpu.tar.gz" -C "$HOME" komnet.exe
+done
+cp install.sh install.ps1 dist-bin/release/
 (cd dist-bin/release && shasum -a 256 ./*.tar.gz >SHA256SUMS)
-for name in @komnet/komnet-{darwin-{x64,arm64},linux-{x64,arm64}-{gnu,musl}} @komnet/{protocol,core,daemon,mcp} komnet; do
+for name in @komnet/komnet-{win32-{x64,arm64},darwin-{x64,arm64},linux-{x64,arm64}-{gnu,musl}} @komnet/{protocol,core,daemon,mcp} komnet; do
   jq -n --arg n "$name" '{name:$n,version:"2.1.0"}' >"$HOME/package/package.json"
   stem=${name#@}
   tar -czf "dist-bin/npm/${stem//\//-}-2.1.0.tgz" -C "$HOME" package
@@ -227,7 +233,7 @@ rm "$HOME/registry/komnet"
 touch "$HOME/interrupt"
 if bash "$SCRIPTS/github.sh"; then exit 52; fi
 test -f "$HOME/draft"
-test "$(grep -c upload "$HOME/events")" -eq 4
+test "$(grep -c upload "$HOME/events")" -eq 6
 READ_ONLY=yes GITHUB_RUN_ID=456 bash "$SCRIPTS/resolve.sh"
 test "$(tail -1 "$GITHUB_OUTPUT")" = run=456
 VERIFIED_SHA="$SHA" GITHUB_RUN_ID=456 bash "$SCRIPTS/resolve.sh"
@@ -239,7 +245,7 @@ if NODE_AUTH_TOKEN="" bash "$SCRIPTS/npm.sh"; then exit 55; fi
 test ! -e "$HOME/published"
 touch "$HOME/fail" "$HOME/stable"
 if bash "$SCRIPTS/npm.sh"; then exit 45; fi
-[[ $(wc -l <"$HOME/published") -eq 7 && ! -s $HOME/stable ]] || exit 1
+[[ $(wc -l <"$HOME/published") -eq 9 && ! -s $HOME/stable ]] || exit 1
 git switch main
 echo change > fix
 git add fix
@@ -257,7 +263,7 @@ bash "$SCRIPTS/github.sh"
 touch "$HOME/processing"
 if bash "$SCRIPTS/npm.sh" 2>"$HOME/timeout"; then exit 65; fi
 grep -Fq 'npm accepted @komnet/core@2.1.0 but it is still processing' "$HOME/timeout"
-test "$(wc -l <"$HOME/published")" -eq 8
+test "$(wc -l <"$HOME/published")" -eq 10
 test ! -s "$HOME/stable"
 test "$(wc -l <"$HOME/registry-sleeps")" -eq 68
 test "$(awk '{ sum += $1 } END { print sum }' "$HOME/registry-sleeps")" -eq 900
@@ -275,17 +281,17 @@ test ! -e "$HOME/mcp"
 digest=$(shasum -a 256 "$HOME/mock.tar.gz" | cut -d' ' -f1)
 sed "s/^  publisher_digest=.*/  publisher_digest=$digest/" "$SCRIPTS/mcp.sh" >"$HOME/mock-publish.sh"
 bash "$HOME/mock-publish.sh"
-[[ $(wc -l <"$HOME/published") -eq 11 && $(wc -l <"$HOME/stable") -eq 11 ]] || exit 1
+[[ $(wc -l <"$HOME/published") -eq 13 && $(wc -l <"$HOME/stable") -eq 13 ]] || exit 1
 diff -u "$HOME/published" "$HOME/stable"
 [[ $(tail -1 "$HOME/published") == komnet ]] || exit 1
-[[ $(grep -c upload "$HOME/events") == 6 && $(grep -c mcp "$HOME/events") == 1 ]] || exit 1
+[[ $(grep -c upload "$HOME/events") == 9 && $(grep -c mcp "$HOME/events") == 1 ]] || exit 1
 mv "$HOME/publication" "$HOME/completed"
 bash "$SCRIPTS/github.sh"
 bash "$SCRIPTS/npm.sh"
 bash "$SCRIPTS/mcp.sh"
-test "$(wc -l <"$HOME/published")" -eq 11
-test "$(wc -l <"$HOME/stable")" -eq 11
-test "$(grep -c upload "$HOME/events")" -eq 6
+test "$(wc -l <"$HOME/published")" -eq 13
+test "$(wc -l <"$HOME/stable")" -eq 13
+test "$(grep -c upload "$HOME/events")" -eq 9
 test "$(grep -c mcp "$HOME/events")" -eq 1
 test "$(grep -c complete "$HOME/events")" -eq 1
 test "$(grep -c '^<!-- komnet-complete ' "$HOME/body")" -eq 1

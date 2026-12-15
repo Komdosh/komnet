@@ -1,3 +1,4 @@
+#![cfg(unix)] // Uses executable shell fixtures and Unix permissions.
 //! Real, independent Git transports for retention and recovery tests. Failures
 //! are injected at the git process boundary, after a real push when required.
 use komnet_core::dispatch;

@@ -1,3 +1,4 @@
+#![cfg(unix)] // Uses executable shell fixtures and Unix permissions.
 mod fixture;
 use fixture::*;
 use komnet_core::{Network, error_code, git};

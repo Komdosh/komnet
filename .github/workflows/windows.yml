@@ -71,12 +71,15 @@ jobs:
           $libs = & $dumpbin.FullName /dependents dist-bin/komnet.exe
           $libs
           if ($libs -match '(?i)(node|sqlite|libstd-|vcruntime|msvcp).*\.dll') { throw 'Unexpected runtime dependency' }
-          ./packaging/windows.ps1 -Arch $env:ARCH
+      - name: Test installer and per-user sign-in registration
+        if: inputs.channel == 'native'
+        timeout-minutes: 5
+        run: ./packaging/windows.ps1 -Arch $env:ARCH
       - name: Native MCP sessions and daemon recovery
         if: inputs.channel == 'native'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo test --locked --release -p komnet-cli --test mcp --test portability -- --test-threads=2
+          cargo test --locked --release -p komnet-cli --no-fail-fast -- --test-threads=2
       - uses: actions/upload-artifact@v7
         if: inputs.channel == 'native'
         with:
@@ -105,6 +108,7 @@ jobs:
           path: dist-bin/npm
       - name: Exercise installed Windows packages with Node 24
         if: inputs.channel == 'npm'
+        timeout-minutes: 5
         run: ./packaging/windows-npm.ps1
       - uses: actions/setup-node@v7
         if: inputs.channel == 'npm'
@@ -113,5 +117,6 @@ jobs:
           architecture: ${{ matrix.arch }}
       - name: Exercise installed Windows packages with Node 26
         if: inputs.channel == 'npm'
+        timeout-minutes: 5
         run: ./packaging/windows-npm.ps1
       - run: git diff --exit-code

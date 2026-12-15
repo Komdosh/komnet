@@ -16,15 +16,43 @@ For SSH transport or signed messages, keep your SSH client, keys, and
 | ------ | ------------ | -------------- | -------------------- |
 | macOS  | `darwin-x64` | `darwin-arm64` | macOS 13.5           |
 | Linux  | `linux-x64`  | `linux-arm64`  | glibc 2.28           |
+| Windows | `windows-x64` | `windows-arm64` | Native MSVC build |
 
-The four GitHub archives target these platforms. Linux builds for glibc require
+The six GitHub archives target these platforms. Linux builds for glibc require
 a compatible userspace. A musl system needs a matching npm platform package or
-a compatible source build. There is no native Windows archive. In WSL use the
+a compatible source build. In WSL use the
 Linux command, Git, and home directory inside the same distribution.
+
+## Windows
+
+Install Git for Windows 2.42+ and make sure PowerShell can find `git.exe` and
+`tar.exe`. Use the [PowerShell installer](../../install.ps1) from the release.
+No administrator account is required.
+
+```powershell
+Invoke-WebRequest https://github.com/Komdosh/komnet/releases/latest/download/install.ps1 -OutFile install.ps1
+.\install.ps1
+Get-Command komnet
+komnet --version
+```
+
+Use `-Version X.Y.Z` to pin a release, `-InstallDir` to choose another folder
+and `-NoPath` to leave the user PATH alone. For offline installation, download
+the appropriate archive and `SHA256SUMS` from the same release, then pass
+`-SourceDirectory` with `-Version`. The installer checks the digest, archive
+contents and executable version before replacing `komnet.exe`. Close clients
+and stop the daemon before replacing a running executable.
+
+The default location is `%LOCALAPPDATA%\Programs\Komnet`. Keep the state
+directory (`%USERPROFILE%\.komnet` or `KOMNET_HOME`) private to your Windows
+account. Files inherit the directory permissions. Do not share a live home
+between WSL and Windows. Each can join the same Git transport independently.
+The npm platform packages are `@komnet/komnet-win32-x64` and
+`@komnet/komnet-win32-arm64`. npm uses the CPU of the running Node process.
 
 ## Release installer
 
-Use the release installer to run Komnet without a language runtime. It installs
+On macOS and Linux, use the shell installer to run Komnet without a language runtime. It installs
 to `~/.local/bin` by default. Put that directory on the `PATH` used by your
 editor as well as your shell.
 
@@ -105,13 +133,14 @@ including for messages from another 2.0.0 client. The
 canonical bytes. Keep verification enabled. A Rust receiver can sync the original
 messages from Git without resending them.
 
-1. Record `command -v komnet`, `komnet --version`, and `komnet daemon status`.
+1. Record `command -v komnet` (PowerShell `Get-Command komnet`), `komnet --version`, and `komnet daemon status`.
    Inspect `komnet status --all-networks` and run `komnet sync --network <id>`
    for each reachable network. Note queued sends and any unfinished seal. Keep
    the local commits if a remote is offline. Retrying the send can duplicate it.
 2. Close editor MCP sessions and stop gateway watchers. For a manually started
    daemon, run `komnet daemon stop`. For an installed user service, run
-   `komnet daemon uninstall` to stop it and remove the registration. Confirm
+   `komnet daemon uninstall` to remove the registration. On Windows run
+   `komnet daemon stop` separately to stop the current process. Confirm
    the daemon is down. Repeat for each affected home.
 3. Keep a private backup of the **entire stopped home**, normally `~/.komnet`
    or the selected `KOMNET_HOME`. Include each nested agent home, the Git
@@ -129,7 +158,7 @@ messages from Git without resending them.
    is empty.
 
 To **roll back**, stop the same processes again. Install the recorded version
-using `sh install.sh --version vX.Y.Z` in the original installation directory,
+using `sh install.sh --version vX.Y.Z` or `.\install.ps1 -Version X.Y.Z` in the original installation directory,
 or `npm install --global --include=optional komnet@X.Y.Z`. Verify the version,
 restart as in step 5 and use the same intact home. Retain the backup for recovery.
 Restoring an older snapshot over newer local commits could discard work.
@@ -149,6 +178,12 @@ afterward, especially on hosts without a user session manager.
 | -------------------------- | ------------------------------------------------ |
 | macOS launchd              | `~/Library/LaunchAgents/dev.komnet.daemon.plist` |
 | Linux systemd user service | `~/.config/systemd/user/komnet.service`          |
+| Windows user Startup | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\dev.komnet.daemon.lnk` |
+
+Windows starts the daemon at sign-in. The shortcut does not monitor crashes.
+Use `komnet daemon start` to restart it during a session. The shortcut uses
+the account environment at sign-in, so persist a custom `KOMNET_HOME` in
+the user environment before registering it.
 
 `komnet daemon uninstall` removes the service registration. Editor wiring is
 separate. Use `komnet uninstall <tool>` only for wiring created by
@@ -157,10 +192,13 @@ separate. Use `komnet uninstall <tool>` only for wiring created by
 ## Release checks
 
 [Native verification](../../.github/workflows/native.yml) builds on each CPU
-and OS. It removes Node tooling from the native job's search path, checks the
+and OS. On Unix it removes Node tooling from the native job's search path, checks the
 locked workspace and test ledger, inspects dynamic dependencies, and smoke-tests
 the executable. macOS builds use an ad hoc local signature. The assembly step
-checks all four archives before writing the checksum set.
+checks all six archives before writing the checksum set.
+[Windows verification](../../.github/workflows/windows.yml) checks the PE
+architecture, dynamic imports, installation, daemon recovery, two-home
+delivery, retention, MCP sessions and installed packages on Node 24 and 26.
 
 See [Contributing](../../CONTRIBUTING.md) for developer commands and the
 [release checklist](../../tasks/release.md) for mixed-version checks, npm

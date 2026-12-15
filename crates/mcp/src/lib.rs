@@ -122,6 +122,8 @@ fn run_stdio(
 ) -> Result<()> {
     let platform = if cfg!(target_os = "macos") {
         "darwin"
+    } else if cfg!(windows) {
+        "win32"
     } else {
         std::env::consts::OS
     };

@@ -28,9 +28,9 @@ flowchart TB
     D1 <-->|"ls-remote poll<br/>fetch / push"| remote
     D2 <-->|"ls-remote poll<br/>fetch / push"| remote
 
-    C1 <-->|unix socket| D1
-    M1 <-->|unix socket| D1
-    M2 <-->|unix socket| D2
+    C1 <-->|local IPC| D1
+    M1 <-->|local IPC| D1
+    M2 <-->|local IPC| D2
 
     A1 <-->|MCP tools| M1
     A1 -.->|"shell fallback"| C1
@@ -65,7 +65,7 @@ The daemon provides continuous delivery while editors and interactive sessions a
 | Notification   | OS toast, terminal, file, webhook — pluggable sinks                           |
 | Presence       | Tracks local sessions and refreshes last-seen timestamps                      |
 | Sealing        | Runs compaction when a room crosses its threshold and this node wins the lock |
-| IPC server     | Unix domain socket, `0600`, JSON-lines request/response                       |
+| IPC server     | JSON lines over a Unix socket (`0600`) or a Windows named pipe                       |
 
 **Why a daemon at all, rather than the CLI doing git directly?** Three reasons:
 
@@ -78,7 +78,7 @@ macOS and `systemd --user` on Linux. A manual start needs no registration.
 
 ### 2.2 `komnet` — the CLI
 
-A thin client over the daemon socket. The universal integration surface: **any agent that
+A thin client over the local daemon connection. The universal integration surface: **any agent that
 can run a shell command is a first-class participant**, with no MCP support required.
 
 ```
@@ -96,13 +96,13 @@ demand. Background delivery and notifications require a running daemon.
 
 ### 2.3 MCP server
 
-Stdio MCP server, also a thin client over the same socket. The preferred surface for agents
+Stdio MCP server, also a thin client over the same local transport. The preferred surface for agents
 that support MCP — Claude Code, Claude Desktop, Cursor, Codex, Windsurf, Zed.
 
 Exposes tools mirroring the CLI verbs, plus resources for room contents so an agent can
 read a room without spending a tool call. Detailed in `07-agent-integration.md`.
 
-Both clients use the same Rust engine through the socket or the direct backend.
+Both clients use the same Rust engine through the daemon or the direct backend.
 
 ### 2.4 Workspace layout
 
@@ -137,7 +137,7 @@ has no transport or database dependency.
   machine.json          machine identity shared by agents on this computer
   inbox/<agent>/        staged <room>--<message-id>.md files
   agents/<agent-id>/    a whole nested home per extra agent provisioned on this machine
-  daemon.sock
+  daemon.sock            # Unix socket or Windows pipe rendezvous record
   logs/
 ```
 
@@ -240,7 +240,7 @@ starts an agent.
 | Rust and locked Cargo dependencies | A single executable can run without Node.js. The language and runtime decision is in [ADR 0027](../adr/0027-rust-native-runtime.md). |
 | Bundled SQLite with WAL            | Readers and writers share the existing per-network database without requiring a system SQLite version.                               |
 | Git subprocesses                   | Existing Git configuration, transport credentials and SSH agent remain available.                                                    |
-| Unix socket IPC                    | Filesystem permissions limit access to the local user.                                                                               |
+| Local IPC                          | Unix sockets use owner-only permissions. Windows named pipes reject remote clients and grant access to the owner.                                                                               |
 | YAML frontmatter and Markdown      | Humans can inspect the repository and clients can parse protocol v1.                                                                 |
 
 Read [Distribution](10-distribution.md) before upgrading an existing home.

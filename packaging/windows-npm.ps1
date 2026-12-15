@@ -9,10 +9,16 @@ $env:GIT_CONFIG_NOSYSTEM = '1'
 $env:GIT_ALLOW_PROTOCOL = 'file'
 $env:GIT_AUTHOR_NAME = $env:GIT_COMMITTER_NAME = 'Komnet test'
 $env:GIT_AUTHOR_EMAIL = $env:GIT_COMMITTER_EMAIL = 'test@komnet.invalid'
-Copy-Item packaging/windows-npm.mjs $dir
+Copy-Item crates/node/interop/windows.test.inc (Join-Path $dir 'windows-npm.mjs')
 Push-Location $dir
 try {
-    npm.cmd install --offline --ignore-scripts --no-audit --no-fund @packages
+    # Only third-party SDK dependencies may come from the public registry.
+    npm.cmd install --include=optional --ignore-scripts --no-audit --no-fund @packages
+    $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json
+    foreach ($lib in @("komnet","@komnet/protocol","@komnet/core","@komnet/daemon","@komnet/mcp","@komnet/komnet-win32-$env:ARCH")) {
+        $resolved = $lock.packages."node_modules/$lib".resolved
+        if ($resolved -notlike 'file:*.tgz') { throw "Expected a staged tarball for $lib" }
+    }
     $cli = './node_modules/.bin/komnet.cmd'
     $version = (Get-Content 'node_modules/komnet/package.json' -Raw | ConvertFrom-Json).version
     if ((& $cli --version) -ne $version) { throw 'Wrong CLI version' }

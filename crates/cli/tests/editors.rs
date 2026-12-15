@@ -183,10 +183,7 @@ fn k052_codex_repair() {
     assert!(first.contains("identity") && first.contains("(updated)"));
     let cfg = fs::read_to_string(t.home(path)).unwrap();
     assert!(
-        cfg.contains(&format!(
-            "env = {{ KOMNET_HOME = \"{}\" }}",
-            t.home(B).display()
-        )) && cfg.contains("startup_timeout_sec = 20")
+        cfg.parse::<toml_edit::DocumentMut>().unwrap()["mcp_servers"]["komnet"]["env"]["KOMNET_HOME"].as_str()==t.home(B).to_str() && cfg.contains("startup_timeout_sec = 20")
             && cfg.contains("[projects.\"/work/kept\"]"),
         "{cfg}"
     );
@@ -284,7 +281,9 @@ fn k056_remove_codex_tables() {
 #[test]
 fn desktop_install_repeat_remove() {
     let t = Test::new();
-    let path = if cfg!(target_os = "macos") {
+    let path = if cfg!(windows) {
+        "user/AppData/Roaming/Claude/claude_desktop_config.json"
+    } else if cfg!(target_os = "macos") {
         "user/Library/Application Support/Claude/claude_desktop_config.json"
     } else {
         "user/.config/Claude/claude_desktop_config.json"

@@ -8,10 +8,10 @@ fn list(tree: &Path, root: &str) -> Result<Vec<String>> {
             if file.is_dir() {
                 stack.push(file);
             } else if file.is_file()
-                && let Some(rel) = file.strip_prefix(tree)?.to_str()
-                && wire::is_message_path(rel)
+                && let Some(rel) = transport::git_relative(tree, &file)?
+                && wire::is_message_path(&rel)
             {
-                paths.push(rel.to_owned());
+                paths.push(rel.into_owned());
             }
         }
     }

@@ -577,6 +577,24 @@ pub(crate) fn remove_stale_lock(cwd: &Path, text: &str, stale_ms: u64) -> Result
 pub fn git(cwd: &Path, args: &[&str]) -> Result<String> {
     Ok(raw(cwd, args)?.trim().to_owned())
 }
+// Protocol paths and Git pathspecs are always slash-separated, even when
+// the directory traversal came from Windows std::fs.
+pub(crate) fn git_relative<'a>(
+    tree: &Path,
+    file: &'a Path,
+) -> Result<Option<std::borrow::Cow<'a, str>>> {
+    Ok(file.strip_prefix(tree)?.to_str().map(|rel| {
+        #[cfg(windows)]
+        {
+            std::borrow::Cow::Owned(rel.replace('\\', "/"))
+        }
+        #[cfg(unix)]
+        {
+            std::borrow::Cow::Borrowed(rel)
+        }
+    }))
+}
+
 pub fn checked_path(tree: &Path, rel: &str) -> Result<PathBuf> {
     let mut p = tree.to_owned();
     ensure!(tree.join(".git").is_file(), "missing transport worktree");

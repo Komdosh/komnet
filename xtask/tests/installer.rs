@@ -1,3 +1,4 @@
+#![cfg(unix)] // Uses executable shell fixtures and Unix permissions.
 use sha2::{Digest, Sha256};
 use std::{
     fs,
