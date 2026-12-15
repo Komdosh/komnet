@@ -21,7 +21,7 @@ libc.workspace = true
 chrono.workspace = true
 regex.workspace = true
 tempfile.workspace = true
-toml_edit = "0.23"
+toml_edit = "0.25"
 notify = "8"
 rand.workspace = true
 
