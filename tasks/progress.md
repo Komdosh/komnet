@@ -141,7 +141,7 @@ Hosted checks, cutover and publication remain pending.
 
 ## Rust-only cutover
 
-The [last dual comparison](https://github.com/Komdosh/komnet/actions/runs/49502988497)
+The [third dual comparison](https://github.com/Komdosh/komnet/actions/runs/49502988497)
 uses the unchanged reference on the same base. The candidate removes all 107 TypeScript
 sources and tests, six JavaScript scripts, root workspace tooling and temporary partial
 verification mode. Every native job now requires all 451 test selectors and checks the Git
@@ -171,3 +171,28 @@ Publication remains on hold pending full comparison, independent review and host
 - The first hosted service exercise replaced a running Rust service with another Rust
   installation. The final job also starts with the verified 2.0.0 executable and checks
   the new process ID after each replacement. Only disposable hosted accounts run it.
+
+## Cross-platform results and service upgrade retry
+
+The [third comparison](https://github.com/Komdosh/komnet/actions/runs/49502988497)
+at `9275e956feaedf09f9bb821cd8e569c301b164b7` passed 451/451 on each of four
+reference jobs and all four independent Rust jobs through packaging and mixed-client
+checks. Rechecking the downloaded reference transcripts by test and suite name gave
+89 suites and zero skips in each. Both Linux service runs and container introspection
+passed. All six npm targets passed installed consumers on Node 24 and 26, and the
+eleven downloaded package checksums matched.
+
+Both macOS jobs started a launchd service but failed to replace it. A stand-in launchctl
+reproduced a busy label on the first bootstrap after bootout. Retrying only bootstrap,
+with a ten-second limit on replacement, passed the reproduction. The
+[follow-up comparison](https://github.com/Komdosh/komnet/actions/runs/49507264672)
+adds a 2.0.0 service before the two Rust installs. Keep the service gate open until
+both systems complete that sequence.
+
+The additional two-room retry test also blocks the Markdown staging directory after
+the Git fault. Only after both recover does the new transaction commit the inbox,
+room heads and health data. Both questions arrive, the files exist and a repeated
+sync delivers zero new items. An explicit project path now takes precedence over
+the host directory. The four direct/daemon and bound/unbound combinations passed with
+a real MCP child. A delayed request split within a UTF-8 character previously ended
+the embedded server with EAGAIN. It now completes and the process exits cleanly at EOF.

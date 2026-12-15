@@ -16,7 +16,7 @@ checks and the existing TypeScript checks while that tree remains.
 - [x] **A2** In `docs/adr`, record Rust ownership, npm compatibility, protocol continuity
       and the switch from SEA. Resolve the [documented discrepancies](parity.md#reconcile-discrepancies-before-cutover)
       with examples and tests. Preserve decision history.
-- [ ] **A3** Create Cargo workspace, locked dependencies, pinned toolchain and CLI skeleton.
+- [x] **A3** Create Cargo workspace, locked dependencies, pinned toolchain and CLI skeleton.
       Verify `--version`, help, failure exit and native builds on all four runners.
 - [x] **A4** Build the Rust process harness in `tests/compat` with ephemeral Git remotes, two
       homes, isolated Git config, deterministic clocks, pseudo-terminal and a raw MCP client.
@@ -193,7 +193,7 @@ platforms. Validate all plugin paths and examples without opening a paid agent s
 Follow the [release runbook](release.md). Start version tooling after A, bindings alongside
 each module and installer work once the CLI can self-launch.
 
-- [ ] **F1** Implement `xtask` native checks, package staging, target detection and the four
+- [x] **F1** Implement `xtask` native checks, package staging, target detection and the four
       archive builds. Inspect dependencies. Run the installed binary with no Node on PATH.
 - [x] **F2** Port version decision, apply, verification and notes. Run K083–K106 against the
       new implementation, with synthetic tagged histories, malformed inputs and drift at every site.
