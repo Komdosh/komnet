@@ -196,6 +196,7 @@ impl Network {
         let mut seen = json!({});
         let mut cards = None;
         let mut recorded = 0;
+        let mut updates = Vec::new();
         for (branch, sha) in &remote {
             let Some(room) = branch.strip_prefix("room/") else {
                 continue;
@@ -225,9 +226,10 @@ impl Network {
             let changed = paths(&store, room, old.map(String::as_str), sha, &mut report)?;
             let mut pending = vec![];
             for path in changed {
-                let msg = raw(&store, &["show", &format!("{sha}:{path}")])
-                    .and_then(|doc| wire::parse_message_at(&doc, &path));
-                let m = match msg {
+                // Retry a failed Git read. Only a blob we actually received
+                // can be classified as malformed and skipped.
+                let doc = raw(&store, &["show", &format!("{sha}:{path}")])?;
+                let m = match wire::parse_message_at(&doc, &path) {
                     Ok(m) => m,
                     Err(e) => {
                         append(
@@ -291,14 +293,19 @@ impl Network {
                     );
                 }
             }
-            let tx = self.state.0.unchecked_transaction()?;
+            updates.push((room, sha, pending));
+        }
+        // The daemon consumes a single successful report. Advancing one room
+        // before another fails would hide its deliveries on the next poll.
+        // Keep the database transaction short by completing all Git reads first.
+        let tx = self.state.0.unchecked_transaction()?;
+        for (room, sha, pending) in updates {
             for (path, m) in pending {
                 if self.state.add(&m, &path)? {
                     append(&mut report, "deliveredMessages", m);
                 }
             }
             self.state.head(room, sha)?;
-            tx.commit()?;
         }
         self.state.set("seenRooms", &seen.to_string())?;
         report["recorded"] = json!(recorded);
@@ -316,6 +323,7 @@ impl Network {
                 &serde_json::to_string(&threads[threads.len().saturating_sub(50)..])?,
             )?;
         }
+        tx.commit()?;
         self.stage()?;
         self.state.set("lastSyncAt", &now())?;
         self.state.set("lastSyncError", "")?;

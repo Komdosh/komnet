@@ -563,3 +563,59 @@ pub(super) fn nested_network(old: &Path, candidate: &Path) -> Result<()> {
     ensure!(fs::read(path)? == original, "upgrade changed configuration");
     Ok(())
 }
+
+pub(super) fn interrupted_read(candidate: &Path) -> Result<()> {
+    let Pair { a, b, _root } = Pair::new(candidate, candidate)?;
+    a.checked(&["room", "create", "alpha"])?;
+    b.checked(&["room", "join", "alpha"])?;
+    b.sync()?;
+    // The failed read occurs in the second room. The first room must still
+    // be reported to the daemon after retry, so its notification is not lost.
+    let first = a.json(&["ask", "alpha", "First question", "--mention", "bob"])?;
+    let first_id = field(&first, "id")?;
+    let question = a.json(&["ask", "safety", "Please retry", "--mention", "bob"])?;
+    let id = field(&question, "id")?;
+    let git = b.root.join("read-once");
+    executable(
+        &git,
+        r#"#!/bin/sh
+case " $* " in
+  *" show "*":rooms/safety/msg/"*)
+    if mkdir "$KOMNET_HOME/fault" 2>/dev/null; then
+      echo 'interrupted fixture read' >&2
+      exit 128
+    fi ;;
+esac
+exec git "$@"
+"#,
+    )?;
+    let sync = || {
+        let mut cmd = b.command();
+        cmd.env("KOMNET_GIT", &git)
+            .args(["--direct", "--json", "sync"]);
+        cmd
+    };
+    let failed = sync().output()?;
+    ensure!(b.home.join("fault").is_dir(), "Git fault never triggered");
+    let retry: V = serde_json::from_slice(&invoke(&mut sync(), 0)?.stdout)?;
+    ensure!(
+        retry["delivered"] == 2 && retry["unreadable"] == json!([]),
+        "retry lost the valid message: {retry}"
+    );
+    ensure!(
+        !failed.status.success()
+            && String::from_utf8_lossy(&failed.stderr).contains("interrupted fixture read"),
+        "failed read was not reported"
+    );
+    ensure!(b.json(&["sync"])?["delivered"] == 0, "delivered twice");
+    let inbox = b.json(&["inbox"])?;
+    ensure!(
+        inbox["items"]
+            .as_array()
+            .is_some_and(|items| items.len() == 2
+                && items.iter().any(|item| item["id"] == id)
+                && items.iter().any(|item| item["id"] == first_id)),
+        "expected both original questions: {inbox}"
+    );
+    Ok(())
+}

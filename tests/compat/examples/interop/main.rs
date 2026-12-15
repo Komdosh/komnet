@@ -368,6 +368,11 @@ fn main() -> Result<()> {
         recovery::budget(&candidate, &old)?;
         println!("Mixed reply budgets, active tasks and human reset passed");
     }
+    if filter.as_deref().is_none_or(|f| f == "read-retry") {
+        selected += 1;
+        recovery::interrupted_read(&candidate)?;
+        println!("Transient Git read recovered the pending message exactly once");
+    }
     if filter.as_deref().is_none_or(|f| f == "nested") {
         selected += 1;
         recovery::nested_network(&old, &candidate)?;
