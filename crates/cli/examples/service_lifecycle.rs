@@ -201,14 +201,28 @@ fn main() -> Result<()> {
         );
     }
     checked(process(&source).args(["daemon", "uninstall"]))?;
+    ensure!(!unit.try_exists()?, "{kind} unit was not removed");
+    let last_pid = i32::try_from(previous.context("missing last service PID")?)?;
+    // The daemon removes its socket before joining workers. The supervisor
+    // releases the registration separately, after the process has exited.
     wait_for(&installed.link, "uninstall", |pid| {
         pid.is_none() && !installed.link.join("daemon.sock").exists()
     })?;
-    ensure!(
-        !unit.try_exists()? && !active.output()?.status.success(),
-        "service still present"
-    );
+    wait_for(&installed.link, "service process exit", |_| {
+        // SAFETY: signal zero only checks the observed fixture PID for existence.
+        (unsafe { libc::kill(last_pid, 0) }) == -1
+            && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    })?;
+    wait_for(&installed.link, "supervisor deregistration", |_| {
+        active.output().is_ok_and(|out| !out.status.success())
+    })?;
     checked(process(&source).args(["daemon", "uninstall"]))?;
+    ensure!(
+        !unit.try_exists()?
+            && !active.output()?.status.success()
+            && !installed.link.join("daemon.sock").try_exists()?,
+        "{kind} service still present after repeated uninstall"
+    );
     installed.active = false;
     println!("{kind} removed service and repeated removal passed");
     Ok(())
