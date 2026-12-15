@@ -111,7 +111,7 @@ jobs:
         env:
           HAS_NPM: ${{ secrets.NPM_TOKEN != '' }}
         run: test "$HAS_NPM" = true
-      - name: Verify the draft, publish the six assets and exercise both installers
+      - name: Verify the draft, publish nine assets and check both installers
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ steps.original.outputs.run }}
@@ -140,3 +140,46 @@ jobs:
             ${{ runner.temp }}/publication/record.json
             ${{ runner.temp }}/publication/results.json
             ${{ runner.temp }}/publication/registry
+
+  windows-install:
+    name: Public installation (Windows ${{ matrix.arch }})
+    needs: [resolve, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          architecture: ${{ matrix.arch }}
+      - name: Install the public archive and npm package in separate directories
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = $env:TAG.TrimStart('v')
+          $env:KOMNET_HOME = Join-Path $env:RUNNER_TEMP 'test home'
+          $bin = Join-Path $env:RUNNER_TEMP 'Native install'
+          ./install.ps1 -Version $version -InstallDir $bin -NoPath
+          if ((& "$bin/komnet.exe" --version) -ne $version) { throw 'Wrong native version' }
+          $npm = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'npm install')
+          Set-Location $npm
+          npm.cmd install --include=optional --ignore-scripts --no-audit --no-fund "komnet@$version"
+          $pkg = Get-Content "node_modules/@komnet/komnet-win32-$env:ARCH/package.json" -Raw | ConvertFrom-Json
+          if ($pkg.version -ne $version -or (& ./node_modules/.bin/komnet.cmd --version) -ne $version) {
+            throw 'Wrong Windows platform package or CLI version'
+          }
+          node --input-type=module -e "import { run } from 'komnet'; if (typeof run !== 'function') process.exit(1)"

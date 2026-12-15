@@ -14,7 +14,7 @@ Push-Location $dir
 try {
     # Only third-party SDK dependencies may come from the public registry.
     npm.cmd install --include=optional --ignore-scripts --no-audit --no-fund @packages
-    $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json
+    $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable
     foreach ($lib in @("komnet","@komnet/protocol","@komnet/core","@komnet/daemon","@komnet/mcp","@komnet/komnet-win32-$env:ARCH")) {
         $resolved = $lock.packages."node_modules/$lib".resolved
         if ($resolved -notlike 'file:*.tgz') { throw "Expected a staged tarball for $lib" }
