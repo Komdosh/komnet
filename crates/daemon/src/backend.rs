@@ -27,6 +27,32 @@ pub fn error_code(e: &anyhow::Error) -> &str {
         .unwrap_or_else(|| komnet_core::error_code(e))
 }
 
+// A signal or a spurious wakeup can interrupt a socket read. Retry just
+// the read, charging every attempt to the original request deadline.
+fn read_before(
+    deadline: Instant,
+    mut read: impl FnMut(Duration) -> std::io::Result<usize>,
+) -> std::io::Result<Option<usize>> {
+    use std::io::ErrorKind;
+    while let Some(left) = deadline
+        .checked_duration_since(Instant::now())
+        .filter(|d| !d.is_zero())
+    {
+        match read(left) {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut
+                ) =>
+            {
+                continue;
+            }
+            result => return result.map(Some),
+        }
+    }
+    Ok(None)
+}
+
 pub struct Client {
     socket: UnixStream,
     sequence: u64,
@@ -78,29 +104,17 @@ impl Client {
         })?)?;
         let mut bytes = [0; 8192];
         loop {
-            let left = deadline
-                .checked_duration_since(Instant::now())
-                .filter(|d| !d.is_zero())
-                .with_context(|| {
-                    format!(
-                        "daemon did not answer '{}' within {}ms",
-                        method.as_str(),
-                        timeout.as_millis()
-                    )
-                })?;
-            self.socket.set_read_timeout(Some(left))?;
-            let count = match self.socket.read(&mut bytes) {
-                Ok(count) => count,
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                    ) =>
-                {
-                    continue;
-                }
-                Err(e) => return Err(e.into()),
-            };
+            let count = read_before(deadline, |left| {
+                self.socket.set_read_timeout(Some(left))?;
+                self.socket.read(&mut bytes)
+            })?
+            .with_context(|| {
+                format!(
+                    "daemon did not answer '{}' within {}ms",
+                    method.as_str(),
+                    timeout.as_millis()
+                )
+            })?;
             if count == 0 {
                 bail!("daemon connection closed")
             }
@@ -267,6 +281,27 @@ mod tests {
         assert!(e.to_string().contains("closed"));
         assert_eq!(client.sequence, 1);
         t.join().unwrap();
+    }
+
+    #[test]
+    fn interrupted_read_resumes_with_the_same_deadline() {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut attempts = 0;
+        let mut previous = Duration::from_secs(2);
+        let count = read_before(deadline, |remaining| {
+            assert!(remaining <= previous);
+            previous = remaining;
+            attempts += 1;
+            if attempts == 1 {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            Ok(23)
+        })
+        .unwrap();
+        assert_eq!(count, Some(23));
+        assert_eq!(attempts, 2);
+        let expired = read_before(Instant::now(), |_| panic!("read past deadline")).unwrap();
+        assert_eq!(expired, None);
     }
 
     #[test]
