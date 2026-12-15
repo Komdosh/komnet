@@ -597,6 +597,16 @@ exec git "$@"
     };
     let failed = sync().output()?;
     ensure!(b.home.join("fault").is_dir(), "Git fault never triggered");
+    // Now all blobs are readable, but the Markdown inbox cannot be staged.
+    // The failed call must still leave the report available for the next poll.
+    let staging = b.home.join("inbox/bob");
+    let saved = b.home.join("saved-inbox");
+    fs::rename(&staging, &saved)?;
+    fs::write(&staging, "blocked")?;
+    let blocked = sync().output()?;
+    ensure!(!blocked.status.success(), "ignored a failed inbox write");
+    fs::remove_file(&staging)?;
+    fs::rename(&saved, &staging)?;
     let retry: V = serde_json::from_slice(&invoke(&mut sync(), 0)?.stdout)?;
     ensure!(
         retry["delivered"] == 2 && retry["unreadable"] == json!([]),
@@ -607,6 +617,9 @@ exec git "$@"
             && String::from_utf8_lossy(&failed.stderr).contains("interrupted fixture read"),
         "failed read was not reported"
     );
+    for (room, message) in [("alpha", first_id), ("safety", id)] {
+        ensure!(staging.join(format!("{room}--{message}.md")).is_file());
+    }
     ensure!(b.json(&["sync"])?["delivered"] == 0, "delivered twice");
     let inbox = b.json(&["inbox"])?;
     ensure!(

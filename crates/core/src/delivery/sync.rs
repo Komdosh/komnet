@@ -323,11 +323,13 @@ impl Network {
                 &serde_json::to_string(&threads[threads.len().saturating_sub(50)..])?,
             )?;
         }
-        tx.commit()?;
+        // A failed Markdown write must leave the new deliveries reportable.
+        // Staging is idempotent by message ID, including after a partial write.
         self.stage()?;
         self.state.set("lastSyncAt", &now())?;
         self.state.set("lastSyncError", "")?;
         self.state.set("lastSyncErrorAt", "")?;
+        tx.commit()?;
         Ok(report)
     }
 }
