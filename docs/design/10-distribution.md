@@ -78,6 +78,11 @@ npm install --global --include=optional komnet
 komnet --version
 ```
 
+Check `npx komnet --version` in the editor's working directory too. An
+existing local or global npm installation can take precedence over a fresh
+download. Update that installation or use `npx komnet@X.Y.Z mcp` with the
+intended release version in your editor configuration.
+
 The loader selects a version-matched package by OS, CPU and, on Linux, libc.
 The platform package carries the executable and a Node-API binding. The
 `komnet`, `komnetd` and `komnet-mcp` launchers from their respective packages

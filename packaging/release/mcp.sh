@@ -22,7 +22,8 @@ probe() (
     "$out/global/bin/komnet" room create sample
     "$out/global/bin/komnet" doctor
   fi
-  export npm_config_yes=true
+  # Resolve the advertised command from npm, independently of preinstalled global tools.
+  export npm_config_yes=true npm_config_prefix="$HOME/npm-prefix"
   npx komnet mcp <<'FRAMES' | jq -es --arg version "$version" '
     length==2 and .[0].result.serverInfo.version==$version and (.[1].result.tools|length)==18'
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}

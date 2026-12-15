@@ -203,6 +203,10 @@ impl Consumer {
             .env("GIT_AUTHOR_EMAIL", "test@komnet.invalid")
             .env("GIT_COMMITTER_NAME", "fixture")
             .env("GIT_COMMITTER_EMAIL", "test@komnet.invalid")
+            // Bare npx prefers an existing global command over the registry.
+            // Keep this prefix empty and separate from the global-install test.
+            .env("npm_config_prefix", root.join("user/npm-prefix"))
+            .env("npm_config_globalconfig", root.join("empty-global.conf"))
             .env("npm_config_registry", &self.registry)
             .env("npm_config_replace_registry_host", "never")
             .env("npm_config_cache", root.join("cache"))
@@ -376,6 +380,7 @@ if ("MCP_SERVER_VERSION" in actual) assert.equal(actual.MCP_SERVER_VERSION,"{ver
                 cmd.args(["--yes", "komnet", "mcp"]);
                 cmd
             }] {
+                let program = cmd.get_program().to_string_lossy().into_owned();
                 let mut mcp = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
                 writeln!(
                     mcp.stdin.take().unwrap(),
@@ -386,7 +391,8 @@ if ("MCP_SERVER_VERSION" in actual) assert.equal(actual.MCP_SERVER_VERSION,"{ver
                 let reply: V = serde_json::from_slice(&out.stdout)?;
                 ensure!(
                     out.status.success() && reply["result"]["serverInfo"]["version"] == version,
-                    "MCP shim mismatch: {reply}"
+                    "MCP version mismatch from {program}, expected {version}, got {}",
+                    reply["result"]["serverInfo"]["version"]
                 );
             }
             // The shim must exec directly so SIGTERM reaches the daemon.
