@@ -13,3 +13,11 @@
 /install.sh             @Komdosh
 /.github/workflows/     @Komdosh
 /scripts/               @Komdosh
+
+/crates/protocol/       @Komdosh
+/crates/node/           @Komdosh
+/xtask/                 @Komdosh
+/packaging/             @Komdosh
+/Cargo.toml             @Komdosh
+/Cargo.lock             @Komdosh
+/rust-toolchain.toml    @Komdosh

@@ -76,7 +76,7 @@ exec git "$@"
     Ok(())
 }
 
-fn tighten(a: &Client) -> Result<()> {
+pub(super) fn tighten(a: &Client) -> Result<()> {
     let tree = a.dir().join("net");
     let path = "rooms/safety/room.yaml";
     let mut room: V = serde_yaml::from_str(&fs::read_to_string(tree.join(path))?)?;

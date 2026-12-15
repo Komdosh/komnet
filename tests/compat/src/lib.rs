@@ -20,6 +20,33 @@ impl Reference {
                         .is_some_and(|s| !s.is_empty() && !s.contains('$'))),
             "invalid reference binding {token}: {value}"
         );
+        let text = value.as_str().unwrap_or_default();
+        match token {
+            "$question" | "$reply" => ensure!(
+                text.len() == 26
+                    && text.as_bytes()[0] <= b'7'
+                    && text
+                        .bytes()
+                        .all(|c| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&c)),
+                "invalid ULID"
+            ),
+            "$sent" | "$answered" | "$viewed" => {
+                let ts = chrono::DateTime::parse_from_rfc3339(text)?;
+                ensure!(
+                    ts.to_rfc3339_opts(chrono::SecondsFormat::Millis, true) == text,
+                    "noncanonical timestamp"
+                );
+            }
+            "$seen" => ensure!(
+                matches!(text.len(), 40 | 64)
+                    && text
+                        .bytes()
+                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+                "invalid Git object ID"
+            ),
+            "$pid" => ensure!(value.as_u64().is_some_and(|n| n > 0), "invalid PID"),
+            _ => {}
+        }
         fn replace(v: &mut Value, token: &str, value: &Value) -> usize {
             match v {
                 Value::Array(values) => values.iter_mut().map(|n| replace(n, token, value)).sum(),
@@ -78,18 +105,21 @@ mod tests {
     #[test]
     fn id_is_consistent_across_git_and_cli() {
         let mut r = Reference::load();
-        r.bind("$question", &json!("fixture-id")).unwrap();
+        assert!(r.bind("$question", &json!("fixture-id")).is_err());
+        assert!(r.bind("$sent", &json!("2026-02-29T04:05:06.000Z")).is_err());
+        r.bind("$question", &json!("01ARZ3NDEKTSV4RRFFQ69G5FAV"))
+            .unwrap();
         assert_eq!(r.0["ask"]["thread"], r.0["trace"]["id"]);
         assert!(
             r.0["message"]
                 .as_str()
                 .unwrap()
-                .contains("thread: fixture-id\n")
+                .contains("thread: 01ARZ3NDEKTSV4RRFFQ69G5FAV\n")
         );
         let wrong = r.0["message"]
             .as_str()
             .unwrap()
-            .replace("thread: fixture-id", "thread: other");
+            .replace("thread: 01ARZ3NDEKTSV4RRFFQ69G5FAV", "thread: other");
         assert!(r.check("message", &json!(wrong)).is_err());
     }
 }

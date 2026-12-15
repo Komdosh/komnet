@@ -5,6 +5,7 @@
 ## Checklist
 
 - [ ] `pnpm verify` is green (fmt, lint, build, test)
+- [ ] `cargo xtask verify-native --partial` passes during the dual build. Run `cargo xtask verify` for cutover.
 - [ ] Docs updated in this PR — a documented-but-missing command is a defect, because in an AI-first tool the help text _is_ the API
 - [ ] For a bug fix: a failing test came first
 

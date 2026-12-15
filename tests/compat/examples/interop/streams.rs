@@ -26,6 +26,13 @@ impl Process {
     }
 }
 fn readable(file: &impl AsRawFd) -> Result<()> {
+    before(file, Instant::now() + Duration::from_secs(30))
+}
+fn before(file: &impl AsRawFd, deadline: Instant) -> Result<()> {
+    let remaining = deadline
+        .saturating_duration_since(Instant::now())
+        .as_millis() as i32;
+    ensure!(remaining > 0, "protocol response deadline exceeded");
     let mut fd = libc::pollfd {
         fd: file.as_raw_fd(),
         events: libc::POLLIN,
@@ -33,7 +40,7 @@ fn readable(file: &impl AsRawFd) -> Result<()> {
     };
     // SAFETY: fd borrows one open descriptor through a single bounded poll.
     ensure!(
-        unsafe { libc::poll(&mut fd, 1, 30000) } == 1,
+        unsafe { libc::poll(&mut fd, 1, remaining) } == 1,
         "no protocol data after 30 seconds"
     );
     Ok(())
@@ -141,36 +148,36 @@ fn mcp(client: &Client, mode: &str) -> Result<()> {
         if id == 2 {
             continue;
         }
-        if output.buffer().is_empty() {
-            readable(output.get_ref())?;
+        let mut bytes = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            if output.buffer().is_empty() {
+                before(output.get_ref(), deadline)?;
+            }
+            let chunk = output.fill_buf()?;
+            ensure!(!chunk.is_empty(), "MCP exited before {method}");
+            let stop = chunk.iter().position(|b| *b == b'\n');
+            let end = stop.map(|n| n + 1).unwrap_or(chunk.len());
+            ensure!(
+                bytes.len() + end < 2 * 1024 * 1024,
+                "oversized MCP response"
+            );
+            bytes.extend_from_slice(&chunk[..end]);
+            output.consume(end);
+            if stop.is_some() {
+                break;
+            }
         }
-        let mut line = String::new();
-        ensure!(
-            output.read_line(&mut line)? > 0,
-            "MCP exited before {method}"
-        );
-        let msg: V =
-            serde_json::from_str(&line).with_context(|| format!("invalid MCP stdout: {line}"))?;
+        let mut msg: V = serde_json::from_slice(&bytes).context("invalid MCP stdout")?;
         ensure!(
             msg["id"] == id && msg["jsonrpc"] == "2.0" && msg.get("error").is_none(),
             "bad MCP response: {msg}"
         );
-        match id {
-            5 => ensure!(
-                msg["result"]["tools"]
-                    .as_array()
-                    .is_some_and(|tools| tools.len() == 18),
-                "unexpected tool registry"
-            ),
-            6 => ensure!(
-                msg["result"]["isError"] != true
-                    && msg["result"]["content"][0]["text"]
-                        .as_str()
-                        .is_some_and(|s| s.contains("safety")),
-                "rooms failed: {msg}"
-            ),
-            _ => fixture.check(method, &msg)?,
+        if id == 6 {
+            let text = &mut msg["result"]["content"][0]["text"];
+            *text = serde_json::from_str(text.as_str().context("missing rooms text")?)?;
         }
+        fixture.check(method, &msg)?;
     }
     drop(input);
     child.wait().context("MCP exit")?;
@@ -244,4 +251,110 @@ pub(super) fn exchange(server: &Client, client: &Client) -> Result<()> {
     daemon.wait().context("daemon exit")?;
     ensure!(!socket.exists(), "stale socket");
     Ok(())
+}
+
+/// Measure each implementation on a fresh two-home fixture. All polling is
+/// passive after daemon startup. No status request forces an artificial wake.
+pub(super) fn measure(a: &Client, b: &Client) -> Result<V> {
+    let mut launch = vec![];
+    for _ in 0..5 {
+        let start = Instant::now();
+        a.version()?;
+        launch.push(start.elapsed().as_micros());
+    }
+    let mut delivery = vec![];
+    for _ in 0..3 {
+        let start = Instant::now();
+        let m = a.json(&["send", "safety", "measurement", "--mention", "bob"])?;
+        b.sync()?;
+        let id = field(&m, "id")?;
+        ensure!(
+            b.home.join(format!("inbox/bob/safety--{id}.md")).is_file(),
+            "notification not staged"
+        );
+        delivery.push(start.elapsed().as_millis());
+    }
+    let hook = b.root.join("git-counter");
+    executable(
+        &hook,
+        r#"#!/bin/sh
+case " $* " in
+ *" fetch "*) echo fetch >> "$HOME/operations" ;;
+ *" ls-remote "*) echo poll >> "$HOME/operations" ;;
+ *" commit "*) echo commit >> "$HOME/operations" ;;
+esac
+exec git "$@"
+"#,
+    )?;
+    let start = Instant::now();
+    let m = a.json(&["send", "safety", "daemon measurement", "--mention", "bob"])?;
+    let id = field(&m, "id")?;
+    let mut daemon = Process(
+        b.command()
+            .env("KOMNET_GIT", &hook)
+            .args(["daemon", "run"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .spawn()?,
+    );
+    while !b.home.join(format!("inbox/bob/safety--{id}.md")).is_file() {
+        ensure!(
+            daemon.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(60),
+            "daemon did not stage incoming delivery"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    let initial = start.elapsed().as_millis();
+    let ops = b.root.join("operations");
+    let startup = fs::read_to_string(&ops)?;
+    ensure!(
+        startup.contains("poll") && startup.contains("fetch"),
+        "missing Git counters"
+    );
+    let since = Instant::now();
+    let mut idle = vec![];
+    for _ in 0..4 {
+        thread::sleep(Duration::from_secs(5));
+        let out = invoke(
+            process(&b.root, Path::new("ps")).args([
+                "-p",
+                &daemon.0.id().to_string(),
+                "-o",
+                "rss=,%cpu=",
+            ]),
+            0,
+        )?;
+        let line = String::from_utf8(out.stdout)?;
+        let mut fields = line.split_whitespace();
+        let rss: u64 = fields.next().context("missing RSS")?.parse()?;
+        let cpu: f64 = fields.next().context("missing CPU sample")?.parse()?;
+        idle.push(json!({"rssKiB":rss,"cpuPercent":cpu}));
+    }
+    let elapsed = since.elapsed().as_millis();
+    let all = fs::read_to_string(ops)?;
+    let quiet = all
+        .strip_prefix(&startup)
+        .context("operation log was truncated")?;
+    ensure!(
+        !quiet.contains("fetch") && !quiet.contains("commit"),
+        "unnecessary quiet Git work: {quiet}"
+    );
+    let mut socket = UnixStream::connect(b.home.join("daemon.sock"))?;
+    writeln!(
+        socket,
+        "{}",
+        json!({"id":1,"method":"shutdown","params":{}})
+    )?;
+    daemon.wait()?;
+    recovery::tighten(a)?;
+    let start = Instant::now();
+    let sealed = a.json(&["seal", "safety"])?;
+    let seal_ms = start.elapsed().as_millis();
+    ensure!(sealed["sealed"] == 3, "incorrect seal sample: {sealed}");
+    Ok(
+        json!({"bytes":a.bin.metadata()?.len(),"launchMicros":launch,"directDeliveryMs":delivery,
+        "daemonStartupDeliveryMs":initial,"initialFetches":startup.matches("fetch").count(),
+        "quietMs":elapsed,"quietSamples":idle,"polls":quiet.matches("poll").count(),
+        "quietFetches":quiet.matches("fetch").count(),"sealMs":seal_ms}),
+    )
 }

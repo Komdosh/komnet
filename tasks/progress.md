@@ -29,9 +29,9 @@ the reviewer must also check that the assertions exercise the old behavior.
 
 ## In progress
 
-Native workspace, wire codec, core, client surfaces, package bindings and release tooling.
-Use [the checklist](todo.md) for open gates. External CI, mixed-version verification,
-independent review, cutover, publication and rollback evidence are pending.
+Use [the checklist](todo.md) for open gates. Complete the combined test pass and package
+checks, run read-only candidate CI, then verify the Rust-only cutover before merging.
+All public publishing remains pending.
 
 ## Wire and release checks
 
@@ -62,3 +62,32 @@ as a v1 envelope. Verify the original signed bytes before trimming the final whi
 the inbox as the reference Git reader does. Send and live reads preserve the file newline.
 Approval records and configuration remain outside the transport. Keep the candidate isolated
 from main until the full release gates are green.
+
+## Clients and migration safety
+
+In the combined local run 509 Rust tests passed with no ignored tests. The ledger
+verified 451 of 451 selectors. The parallel reference run matched all 451 case names
+and passed 89 suites with no skips. The original CLI, daemon, MCP and editor tests have native replacements.
+Additional tests cover two-network watch, quiet idle timeout, pre-boot locks, missing
+signing keys, unsupported cache rebuilds, simultaneous filtered receipts, history limits,
+and malformed, changed and deleted files. Real webhook tests use a local endpoint.
+
+The four process combinations (2.0.0 and the candidate in either role) passed direct,
+IPC and MCP exchanges, same-base push contention and interrupted seal resumption.
+The stopped-process upgrade and rollback fixture retained queued work, approvals,
+policy, pending and completed IDs. Repeat the matrix after sealing changes with
+`cargo run --locked -p komnet-compat --example interop -- <archive> <binary>`.
+
+Independent review identified risks around interrupted initialization, compatible
+caches missing metadata, duplicate grants, receipt publication and cursor advancement.
+Regression tests passed after repairs. A detached worktree now keeps unpublished raw
+seal data out of main. All 34 seal tests then passed, including
+recovery of interrupted legacy merges with independently advancing main.
+
+The public npm export comparison matched 252 names across five libraries with Node 24
+and 26. The strict declaration fixture compiled. A supplementary run of 83 original
+tests against installed bindings passed. Tests that replace private methods of the old
+implementation require native fault injection instead. A release-only macOS loader
+failure was caught by the pack step. Preserving the Mach-O symbol table for the add-on fixed the load failure. The optimized
+module passed local registry installs on macOS arm64 with Node 24.24 and 26.15, including
+all five imports, declarations, the three executable names and omitted optional packages.

@@ -39,21 +39,21 @@ and MCP risks have passing examples. Stop the switch if any example depends on p
       identifiers before filesystem access. Check monotonic ULIDs, ordering and unsupported versions.
 - [x] **B2** Complete message parsing, creation and serialization with all optional and
       extension fields. Validate legacy files and malformed input. Test deep and orphan replies.
-- [ ] **B3** Port core layout, atomic saves, config and network selection. Reopen default and
+- [x] **B3** Port core layout, atomic saves, config and network selection. Reopen default and
       provisioned homes. Test explicit home, agent, project binding and network precedence.
 - [x] **B4** Port the Git runner. Test PATH fallback and override, timeouts, graceful then
       forced termination, author settings, concise errors and failure classification.
 - [ ] **B5** Port file locking and Git hygiene. Exercise contention across old and new processes,
       fresh and stale locks, pre-boot PID reuse, failed commits and staged debris isolation.
-- [ ] **B6** Implement `init` and repository operations. Initialize empty and adopt populated
+- [x] **B6** Implement `init` and repository operations. Initialize empty and adopt populated
       transports, test local bare and non-bare remotes, reopen the shared object store and
       read existing manifests without replacing them.
-- [ ] **B7** Implement cards, profile, agent provisioning and machine registry. Verify add,
+- [x] **B7** Implement cards, profile, agent provisioning and machine registry. Verify add,
       list, path, rename, collision reporting, tool pinning, propagation to new homes, default
       profile, sensitive input rejection and advisory role updates.
-- [ ] **B8** Implement room create/list/show/join/leave and machine room. Check orphan topology,
+- [x] **B8** Implement room create/list/show/join/leave and machine room. Check orphan topology,
       subscriptions on cards, worktree lifetime, existing policy and retention defaults.
-- [ ] **B9** Implement project bindings and network list/use. Verify nested paths, unbinding,
+- [x] **B9** Implement project bindings and network list/use. Verify nested paths, unbinding,
       role conflicts, multiple identities and config reload. Confirm product directories are unchanged.
 
 **Checkpoint B.** One old client and one Rust client can join the same network, discover each
@@ -61,38 +61,38 @@ other, switch projects and reopen each other's metadata. Only owned files change
 
 ## C. Deliver a complete direct-mode conversation
 
-- [ ] **C1** Implement the SQLite cache and direct backend. Test schema 3 with WAL, concurrent
+- [x] **C1** Implement the SQLite cache and direct backend. Test schema 3 with WAL, concurrent
       readers, metadata and local completion state. Rebuild an incompatible test cache and
       check documented re-delivery without losing approvals or unpushed work.
 - [x] **C2** Port scanner, manifest and authenticity checks. Test blocking and sanitized failures,
       the explicit recorded override, none/git/signed modes, missing signing key, mismatched
       author and delivery with a warning on verification failure.
-- [ ] **C3** Wire send, ask and decide through core and the real CLI. Check body and reference
+- [x] **C3** Wire send, ask and decide through core and the real CLI. Check body and reference
       encoding, parent and seen links, machine mention expansion, forecast and policy refusal.
       Race two pushes based on one commit and verify both files survive rebase retry.
-- [ ] **C4** Port sync detection and routing. Poll main and rooms once, refresh changed metadata
+- [x] **C4** Port sync detection and routing. Poll main and rooms once, refresh changed metadata
       before verification, fetch changed subscriptions and report new rooms, threads, malformed
       files, edits and deletions. Exercise self, direct, room, machine and human fallback routing.
-- [ ] **C5** Port outboxes and interrupted-write repair. Lose connectivity before push, restart,
+- [x] **C5** Port outboxes and interrupted-write repair. Lose connectivity before push, restart,
       reconnect and drain room and main commits in order exactly once. Distinguish queued from
       rejected. Recover interrupted worktrees without discarding legitimate local commits.
-- [ ] **C6** Implement Markdown staging and inbox inspection. Assert exact paths, priority order,
+- [x] **C6** Implement Markdown staging and inbox inspection. Assert exact paths, priority order,
       filter-before-limit, preview, processed view and idle silence. Preserve pending items on
       inspection. Report unknown state during a failed check.
-- [ ] **C7** Wire answer, complete and reopen by ID. Test two sessions handling different items,
+- [x] **C7** Wire answer, complete and reopen by ID. Test two sessions handling different items,
       a later arrival, repeated operations, restart and refusal of bulk drain. Confirm the
       parent completes only on a successful reply or explicit completion.
-- [ ] **C8** Implement human relay with the interactive CLI and existing confirmation callback.
+- [x] **C8** Implement human relay with the interactive CLI and existing confirmation callback.
       Test cancellation, absence of a terminal, ordinary-path refusals and attribution on a
       confirmed reply. Exercise reply limits, per-thread reset and explicit human requests.
-- [ ] **C9** Port receipts, trace and mentions. Merge simultaneous filtered views, preserve
+- [x] **C9** Port receipts, trace and mentions. Merge simultaneous filtered views, preserve
       exact `read_ids`, separate legacy watermarks from exact views and detect direct replies.
       Discover mentions outside subscriptions without changing membership.
-- [ ] **C10** Port live reads, search, history and decisions. Compare thread order, scope,
+- [x] **C10** Port live reads, search, history and decisions. Compare thread order, scope,
       `--since`, limits, supersession, sealed sources and refusal in unfollowed rooms.
 - [x] **C11** Port handshake and bounded waits. Verify targeted greeting, acknowledgement,
       invalid acknowledgement rejection, matching thread and health-aware timeout.
-- [ ] **C12** Port watch and status across networks. Check metadata-only streams, backlog
+- [x] **C12** Port watch and status across networks. Check metadata-only streams, backlog
       versus arrivals, once, filters, deduplication, quiet versus degraded timeouts, session
       context and changes to surrounding rooms.
 
@@ -105,7 +105,7 @@ Compare the Git log, exact inbox rows, published receipts and CLI status codes.
 - [x] **D1** Implement policy search, policy initialization, approvals and revocation.
       Test never/remote/always, explicit local peers, missing or invalid policy and isolated
       per-network grants. Preserve comments and verify approvals stay local.
-- [ ] **D2** Port resource claim events and reduction. Check TTL bounds, renewal, competing
+- [x] **D2** Port resource claim events and reduction. Check TTL bounds, renewal, competing
       holders, contender visibility, expiry, release and exit 5.
 - [x] **D3** Port task creation, offers and claims. Cover free, agent and machine targets,
       policy refusal followed by approval, simultaneous claims, losing evidence and convergence.
@@ -120,13 +120,13 @@ Compare the Git log, exact inbox rows, published receipts and CLI status codes.
 - [x] **D7** Port seal eligibility, chronological boundaries and protected sets.
       Check age, count, interval, unresolved needs, active task/review chains, decisions,
       monthly batches and repeatable dry checks.
-- [ ] **D8** Port the version 2 remote lease and version 1 transaction. Race acquisition, expire
+- [x] **D8** Port the version 2 remote lease and version 1 transaction. Race acquisition, expire
       a lease, verify ownership before each destructive step and resume a pinned boundary after
       a crash. Never remove a successor's lock.
-- [ ] **D9** Implement merge, deterministic digests and decision numbering, room pruning and
+- [x] **D9** Implement merge, deterministic digests and decision numbering, room pruning and
       cursor repair. Interrupt at each durable boundary, lose a push acknowledgment and resume
       from the opposite implementation. Check reachability and absence of duplicate records.
-- [ ] **D10** Connect manual seal and automatic scheduling. Verify interleaved sends during
+- [x] **D10** Connect manual seal and automatic scheduling. Verify interleaved sends during
       fetch, per-step locking, rollback of unpublished seal work, retry backoff and manual retry.
 
 **Checkpoint D.** Reconstruct the same histories and winners on two machines. Force a crash
@@ -137,23 +137,23 @@ during compaction, then prove a peer can recover without losing any accepted eve
 IPC work can start after C1. Complete operation coverage after D. Port each group of methods
 as its core feature lands. Keep one shared typed request model.
 
-- [ ] **E1** Implement the IPC codec, socket, client and error envelopes. Test fragmented and
+- [x] **E1** Implement the IPC codec, socket, client and error envelopes. Test fragmented and
       combined frames, oversized input, stale socket recovery, identity mismatch, cancellation,
       one daemon per home and shutdown during a call.
-- [ ] **E2** Wire the direct and daemon dispatch tables. Exercise all 58 methods, five
+- [x] **E2** Wire the direct and daemon dispatch tables. Exercise all 58 methods, five
       direct-mode exclusions, forced direct mode, offline fallback, per-call network overrides,
       config changes, stale daemon guidance and no duplicate mutation after disconnect.
-- [ ] **E3** Port sync loops and wakeups per network. Test hot/warm/cool/idle/paused, jitter,
+- [x] **E3** Port sync loops and wakeups per network. Test hot/warm/cool/idle/paused, jitter,
       failure backoff, suspend/resume, new config and background delivery with no agent or
       explicit sync. Assert no repeated fetch on unchanged refs.
-- [ ] **E4** Implement presence and session lifetime. Test overlapping sessions, throttling,
+- [x] **E4** Implement presence and session lifetime. Test overlapping sessions, throttling,
       activity evidence, clock skew, live/stale/away transitions, MCP attachment, advisory
       profile publication failures and no arrival commits for ordinary one-shot commands.
-- [ ] **E5** Port OS, file, terminal, webhook and silent notification modes. Test sanitization,
+- [x] **E5** Port OS, file, terminal, webhook and silent notification modes. Test sanitization,
       fallback, stalled-task deduplication and suppression of ordinary mention alerts while a
       session is active. Human requests and blocking items must still interrupt.
       Use a local test endpoint for the webhook.
-- [ ] **E6** Preserve operator-configured activation with inert executables in isolated tests.
+- [x] **E6** Preserve operator-configured activation with inert executables in isolated tests.
       Verify default off, local-only argv, no shell or message input, per-network rate limit,
       presence suppression and failure logging.
 - [ ] **E7** Implement daemon run/start/stop/status/install/uninstall, signals, logs and
@@ -162,20 +162,20 @@ as its core feature lands. Keep one shared typed request model.
 - [ ] **E8** Complete CLI formatting and diagnostics. Verify every [command and flag](parity.md#command-and-integration-contract),
       identity refusal, stable JSON, color, broken pipes, transport repair hints, stale locks,
       unknown commands and doctor against a real broken and recovered fixture.
-- [ ] **E9** Implement MCP lifecycle, instructions and resources. Use a raw client over stdio
+- [x] **E9** Implement MCP lifecycle, instructions and resources. Use a raw client over stdio
       against the packaged executable. Check initialization, desktop project context, all four
       resource forms, budget, clean EOF, signal handling and JSON-RPC-only stdout.
 - [ ] **E10** Implement all [tool modes](parity.md#mcp-stdio) in small groups. Compare actual
       schemas, result payloads, validation errors and authority restrictions. Repeat the shared
       inbox case across simultaneous MCP and CLI sessions, restart and both backend modes.
-- [ ] **E11** Port standalone setup and removal for Claude Code, Claude Desktop, Cursor and
+- [x] **E11** Port standalone setup and removal for Claude Code, Claude Desktop, Cursor and
       Codex. Apply twice and uninstall twice. Preserve unrelated JSON/TOML, hooks, identity pins,
       custom config roots and pre-existing service state.
-- [ ] **E12** Replace Claude gateway `watch-inbox.mjs` and `await-reply.mjs` with Rust helper
+- [x] **E12** Replace Claude gateway `watch-inbox.mjs` and `await-reply.mjs` with Rust helper
       commands. Test routes, thread-before-room selection, atomic request claiming, watcher
       plus polling fallback, bounded deduplication, degradation/recovery notices, reply counts,
       timeout exit 3, `KOMNET_NETWORK` and `KOMNET_RELAY_POLL_MS`.
-- [ ] **E13** Replace Codex gateway `queue-request.mjs` and `replies.mjs`. Preserve the
+- [x] **E13** Replace Codex gateway `queue-request.mjs` and `replies.mjs`. Preserve the
       project-directory `cksum` key, request JSON names, atomic rename, missing-host refusal,
       file validation, list/read and pending-to-delivered moves. Support unconfigured clients
       using the host-installed binary, with a discoverable path outside the client's PATH.
@@ -195,7 +195,7 @@ each module and installer work once the CLI can self-launch.
 
 - [ ] **F1** Implement `xtask` native checks, package staging, target detection and the four
       archive builds. Inspect dependencies. Run the installed binary with no Node on PATH.
-- [ ] **F2** Port version decision, apply, verification and notes. Run K083–K106 against the
+- [x] **F2** Port version decision, apply, verification and notes. Run K083–K106 against the
       new implementation, with synthetic tagged histories, malformed inputs and drift at every site.
 - [ ] **F3** Complete Node-API exports one package at a time in dependency order. Compare
       runtime and generated declaration consumers against all five baseline `index` files.

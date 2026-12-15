@@ -502,6 +502,7 @@ name = "komnet-compat"
 version = "2.0.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "csv",
  "flate2",
  "libc",

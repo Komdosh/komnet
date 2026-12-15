@@ -35,4 +35,7 @@ case "$target" in
   linux-*) bash packaging/linux.sh "$target" ;;
   *) exit 2 ;;
 esac
+if [[ -n ${KOMNET_REFERENCE:-} ]]; then
+  cargo run --locked -p komnet-compat --example interop -- "$KOMNET_REFERENCE" "$PWD/dist-bin/komnet"
+fi
 git diff --exit-code

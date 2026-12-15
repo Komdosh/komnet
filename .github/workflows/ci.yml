@@ -64,7 +64,17 @@ jobs:
       - run: pnpm fmt:check
       - run: pnpm lint
       - run: pnpm build
-      - run: pnpm test
+      - name: Test the reference and match all baseline cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm test 2>&1 | tee "$RUNNER_TEMP/legacy.log"
+          cargo run --locked -p komnet-compat -- legacy "$RUNNER_TEMP/legacy.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: legacy-${{ matrix.os }}-${{ matrix.node }}
+          path: ${{ runner.temp }}/legacy.log
 
   shell:
     name: shellcheck
@@ -91,3 +101,34 @@ jobs:
       - run: node scripts/build-binary.mjs
       - name: The binary must run with no Node on PATH
         run: env -i HOME="$HOME" PATH=/usr/bin:/bin ./dist-bin/komnet --version
+
+  rust:
+    uses: ./.github/workflows/native.yml
+    with:
+      revision: ${{ github.sha }}
+      partial: true
+
+  npm:
+    uses: ./.github/workflows/npm.yml
+    with:
+      revision: ${{ github.sha }}
+
+  candidate:
+    name: candidate checks
+    needs: [verify, shell, binary, rust, npm]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require all legacy and native checks
+        env:
+          LEGACY: ${{ needs.verify.result }}
+          LINT: ${{ needs.shell.result }}
+          BINARY: ${{ needs.binary.result }}
+          RUST: ${{ needs.rust.result }}
+          NPM_RESULT: ${{ needs.npm.result }}
+        run: |
+          test "$NPM_RESULT" = success
+          sh packaging/candidate.sh "$LEGACY" "$LINT" "$BINARY" "$RUST"

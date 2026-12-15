@@ -1,0 +1,172 @@
+name: npm compatibility
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      bundle:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  libraries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.bundle && github.sha || inputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: inputs.bundle
+        with:
+          name: release-tree
+          path: ${{ runner.temp }}/candidate
+      - name: Check the release revision
+        env:
+          SHA: ${{ inputs.revision }}
+          BUNDLE: ${{ inputs.bundle }}
+        run: |
+          set -eu
+          if [ "$BUNDLE" = true ]; then
+            git bundle verify "$RUNNER_TEMP/candidate/release.bundle"
+            git fetch "$RUNNER_TEMP/candidate/release.bundle" refs/heads/main
+            git checkout --detach FETCH_HEAD
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: cargo clippy --locked -p komnet-node --all-targets -- -D warnings
+      - run: cargo test --locked -p komnet-node
+      - run: cargo xtask npm --libraries-only
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packed-libraries
+          path: dist-bin/npm/*.tgz
+          if-no-files-found: error
+
+  packages:
+    needs: libraries
+    name: npm (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux-x64-gnu }
+          - { os: ubuntu-24.04-arm, target: linux-arm64-gnu }
+          - { os: ubuntu-latest, target: linux-x64-musl }
+          - { os: ubuntu-24.04-arm, target: linux-arm64-musl }
+          - { os: macos-15, target: darwin-arm64 }
+          - { os: macos-15-intel, target: darwin-x64 }
+    env:
+      TARGET: ${{ matrix.target }}
+      MACOSX_DEPLOYMENT_TARGET: "13.5"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.bundle && github.sha || inputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: inputs.bundle
+        with:
+          name: release-tree
+          path: ${{ runner.temp }}/candidate
+      - name: Check the release revision
+        env:
+          SHA: ${{ inputs.revision }}
+          BUNDLE: ${{ inputs.bundle }}
+        run: |
+          set -eu
+          if [ "$BUNDLE" = true ]; then
+            git bundle verify "$RUNNER_TEMP/candidate/release.bundle"
+            git fetch "$RUNNER_TEMP/candidate/release.bundle" refs/heads/main
+            git checkout --detach FETCH_HEAD
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pack exact-version npm artifacts
+        run: |
+          set -eu
+          case "$TARGET" in
+            linux-*-gnu)
+              bash packaging/linux.sh "${TARGET%-gnu}" npm
+              CARGO_TARGET_DIR="$PWD/target/glibc-2.28" cargo xtask npm --glibc-prebuilt ;;
+            linux-*-musl)
+              docker build --build-arg NODE=24 -t komnet-musl:24 - <packaging/npm-musl.Dockerfile
+              docker run --rm -v "$PWD:/work" komnet-musl:24 cargo xtask npm --platform-only ;;
+            darwin-*) cargo xtask npm --platform-only ;;
+            *) exit 2 ;;
+          esac
+          set -- dist-bin/npm/komnet-komnet-"$TARGET"-*.tgz
+          test "$#" = 1 && test -f "$1"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packed-${{ matrix.target }}
+          path: dist-bin/npm/*.tgz
+          if-no-files-found: error
+      - uses: actions/download-artifact@v8
+        with:
+          name: packed-libraries
+          path: dist-bin/npm
+      - name: Test installed packages with Node 24
+        run: |
+          case "$TARGET" in
+            *-musl) docker run --rm -v "$PWD:/work" komnet-musl:24 cargo xtask registry dist-bin/npm ;;
+            *) cargo xtask registry dist-bin/npm ;;
+          esac
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Test the same artifacts with Node 26
+        run: |
+          set -eu
+          case "$TARGET" in
+            *-musl)
+              docker build --build-arg NODE=26 -t komnet-musl:26 - <packaging/npm-musl.Dockerfile
+              docker run --rm -v "$PWD:/work" komnet-musl:26 cargo xtask registry dist-bin/npm ;;
+            *) cargo xtask registry dist-bin/npm ;;
+          esac
+      - run: git diff --exit-code
+
+  assemble:
+    needs: packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packed-*
+          merge-multiple: true
+          path: npm-set
+      - name: Verify the full dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd npm-set
+          test "$(find . -name '*.tgz' | wc -l)" = 11
+          version=$(tar -xOf komnet-[0-9]*.tgz package/package.json | jq -er .version)
+          for package in komnet @komnet/{core,protocol,mcp,daemon} @komnet/komnet-{darwin-{x64,arm64},linux-{x64,arm64}-{gnu,musl}}; do
+            file="${package#@}"
+            file="${file/\//-}-$version.tgz"
+            tar -xOf "$file" package/package.json | jq -e --arg p "$package" --arg v "$version" '
+              .name == $p and .version == $v and
+              ([.dependencies // {} | to_entries[] | select(.key | startswith("@komnet/")) | .value] | all(. == $v)) and
+              (if ($p | startswith("@komnet/komnet-")) then true
+               else (.optionalDependencies | length == 6 and all(. == $v)) end)'
+          done
+          sha512sum ./*.tgz > SHA512SUMS
+          sha512sum -c SHA512SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-set
+          path: npm-set
+          if-no-files-found: error

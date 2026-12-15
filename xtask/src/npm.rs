@@ -174,7 +174,7 @@ fn pack(dir: &Path, doc: &Value, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-fn platform(version: &str, dest: &Path) -> Result<()> {
+fn platform(version: &str, dest: &Path, prebuilt: bool) -> Result<()> {
     let host = archive::native()?;
     let suffix = if host.starts_with("linux") {
         format!(
@@ -189,8 +189,20 @@ fn platform(version: &str, dest: &Path) -> Result<()> {
         host.to_owned()
     };
     let dir = tempfile::tempdir()?;
-    let binary = archive::build_binary()?;
-    run(Command::new("cargo").args(["build", "--locked", "--release", "-p", "komnet-node"]))?;
+    let binary = if prebuilt {
+        ensure!(
+            cfg!(all(target_os = "linux", target_env = "gnu")),
+            "only glibc builds use the isolated sysroot"
+        );
+        let binary = archive::target_dir()?.join("release/komnet");
+        archive::check_cpu(host, &fs::read(&binary)?)?;
+        archive::smoke(&binary, version)?;
+        binary
+    } else {
+        let binary = archive::build_binary()?;
+        run(Command::new("cargo").args(["build", "--locked", "--release", "-p", "komnet-node"]))?;
+        binary
+    };
     let ext = if cfg!(target_os = "macos") {
         "dylib"
     } else {
@@ -245,13 +257,16 @@ pub fn build(args: &[&str]) -> Result<()> {
     fs::create_dir_all("dist-bin/npm")?;
     let dest = fs::canonicalize("dist-bin/npm")?;
     match args {
-        ["--platform-only"] => platform(&version, &dest),
+        ["--platform-only"] => platform(&version, &dest, false),
+        ["--glibc-prebuilt"] => platform(&version, &dest, true),
         ["--libraries-only"] => libraries(&version, &dest),
         [] => {
-            platform(&version, &dest)?;
+            platform(&version, &dest, false)?;
             libraries(&version, &dest)
         }
-        _ => bail!("usage: cargo xtask npm [--platform-only | --libraries-only]"),
+        _ => {
+            bail!("usage: cargo xtask npm [--platform-only | --libraries-only | --glibc-prebuilt]")
+        }
     }
 }
 

@@ -292,14 +292,17 @@ fn main() -> Result<()> {
         args.next()
             .context("pass the pinned v2 archive and the candidate binary")?,
     );
-    let candidate = fs::canonicalize(args.next().context("missing candidate binary")?)?;
+    let source = fs::canonicalize(args.next().context("missing candidate binary")?)?;
+    let scratch = tempfile::tempdir()?;
+    // Holding one copy also protects long matrix runs from a concurrent rebuild.
+    let candidate = scratch.path().join("candidate");
+    fs::copy(&source, &candidate)?;
     use sha2::{Digest, Sha256};
     let mut sha = Sha256::new();
     std::io::copy(&mut fs::File::open(&candidate)?, &mut sha)?;
     println!("Candidate SHA-256 {:x}", sha.finalize());
     let filter = args.next().map(|arg| arg.to_string_lossy().to_string());
     ensure!(args.next().is_none(), "unexpected arguments");
-    let scratch = tempfile::tempdir()?;
     let old = baseline(&archive, scratch.path())?;
     let mut selected = 0;
     for (name, left, right) in [
@@ -351,6 +354,21 @@ fn main() -> Result<()> {
         selected += 1;
         recovery::upgrade(&old, &candidate)?;
         println!("Same-home upgrade and rollback passed");
+    }
+    if filter.as_deref().is_none_or(|f| f == "metrics") {
+        selected += 1;
+        for (name, bin) in [("old", &old), ("rust", &candidate)] {
+            let Pair { a, b, _root } = Pair::new(bin, bin)?;
+            let numbers = streams::measure(&a, &b)?;
+            println!("Metrics {name}: {numbers}");
+        }
+        println!("v2 archive {} bytes", archive.metadata()?.len());
+        for entry in source.parent().unwrap().read_dir()? {
+            let file = entry?.path();
+            if file.to_string_lossy().ends_with(".tar.gz") {
+                println!("{} {} bytes", file.display(), file.metadata()?.len());
+            }
+        }
     }
     ensure!(selected > 0, "unknown matrix row");
     Ok(())

@@ -1,0 +1,146 @@
+name: Native verification
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      bundle:
+        type: boolean
+        default: false
+      partial:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: native (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux-x64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: macos-15, target: darwin-arm64 }
+          - { os: macos-15-intel, target: darwin-x64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.bundle && github.sha || inputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: inputs.bundle
+        with:
+          name: release-tree
+          path: ${{ runner.temp }}/candidate
+      - name: Select the candidate commit
+        env:
+          SHA: ${{ inputs.revision }}
+          BUNDLE: ${{ inputs.bundle }}
+        run: |
+          set -eu
+          if [ "$BUNDLE" = true ]; then
+            git bundle verify "$RUNNER_TEMP/candidate/release.bundle"
+            git fetch "$RUNNER_TEMP/candidate/release.bundle" refs/heads/main
+            git checkout --detach FETCH_HEAD
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - name: Install ShellCheck on macOS
+        if: runner.os == 'macOS'
+        run: command -v shellcheck || brew install shellcheck
+      - name: Fetch the pinned client for the mixed-version tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: gh release download --repo Komdosh/komnet v2.0.0 --pattern "komnet-v2.0.0-$TARGET.tar.gz" --dir "$RUNNER_TEMP"
+      - name: Native tests, parity and single-binary archive
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PARTIAL: ${{ inputs.partial }}
+          MACOSX_DEPLOYMENT_TARGET: "13.5"
+          KOMNET_REFERENCE: ${{ runner.temp }}/komnet-v2.0.0-${{ matrix.target }}.tar.gz
+        run: |
+          set -euo pipefail
+          set -- "$TARGET"
+          if [ "$PARTIAL" = true ]; then set -- "$TARGET" --partial; fi
+          bash packaging/native.sh "$@" 2>&1 | tee "$RUNNER_TEMP/native.log"
+      - name: Exercise the service manager in a disposable runner account
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          if [ "$RUNNER_OS" = Linux ]; then
+            XDG_RUNTIME_DIR="/run/user/$(id -u)"
+            export XDG_RUNTIME_DIR
+            if ! systemctl --user show-environment >/dev/null 2>&1; then
+              sudo loginctl enable-linger "$(id -un)"
+              systemctl --user show-environment >/dev/null
+            fi
+          fi
+          cargo run --locked -p komnet-cli --example service_lifecycle -- "$PWD/dist-bin/komnet"
+      - name: Exercise the introspection image with both build contexts
+        if: matrix.target == 'linux-x64'
+        run: bash packaging/introspection.sh dist-bin/komnet "$(dist-bin/komnet --version)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evidence-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/native.log
+            dist-bin/rust-tests.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.target }}
+          path: |
+            dist-bin/komnet-*-${{ matrix.target }}.tar.gz
+            dist-bin/${{ matrix.target }}.json
+          if-no-files-found: error
+
+  assemble:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.bundle && github.sha || inputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: inputs.bundle
+        with:
+          name: release-tree
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: dist-bin/release
+      - name: Validate archive set and installer
+        env:
+          SHA: ${{ inputs.revision }}
+          BUNDLE: ${{ inputs.bundle }}
+        run: |
+          set -eu
+          if [ "$BUNDLE" = true ]; then
+            git fetch "$RUNNER_TEMP/candidate/release.bundle" refs/heads/main
+            git checkout --detach FETCH_HEAD
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
+          cargo xtask assemble dist-bin/release
+          cd dist-bin/release
+          test "$(find . -name '*.tar.gz' | wc -l)" = 4
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-set
+          path: dist-bin/release
+          if-no-files-found: error
