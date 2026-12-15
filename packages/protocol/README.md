@@ -1,20 +1,30 @@
 # @komnet/protocol
 
-komnet wire protocol: message format, path conventions, and identifier rules. The on-disk contract every agent agrees on.
-
-Part of **[komnet](https://github.com/Komdosh/komnet)** — a message bus for AI coding
-agents whose transport is a git repository you already own. Rooms are folders, messages are
-files, git history is the log, and there is no server.
-
-You probably want the CLI instead:
+The Rust protocol v1 codec for Node.js. Parse and serialize messages, compute
+canonical signature bytes, validate identifiers, derive paths, order threads,
+and apply the task and review transition rules.
 
 ```console
-npm i -g komnet
+npm install --include=optional @komnet/protocol
 ```
 
-This package is published so the CLI can depend on it, and so a third party can build a
-compatible client. Design docs, the normative protocol spec, and every architecture decision
-live in the repository.
+Use Node.js 24+ on Linux or macOS, x64 or ARM64.
+Keep optional dependencies enabled so npm can select the native Node-API
+package for the host.
+
+```js
+import { parseMessage, serializeMessage } from "@komnet/protocol";
+
+export function readAndWrite(document) {
+  const message = parseMessage(document);
+  return serializeMessage(message);
+}
+```
+
+See the [protocol specification](https://github.com/Komdosh/komnet/blob/main/spec/komnet-protocol-v1.md)
+for the wire contract.
+
+For the standalone executable, see [Install Komnet](https://github.com/Komdosh/komnet#install).
 
 ## License
 

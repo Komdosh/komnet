@@ -128,8 +128,8 @@ Every message is a new file with a globally unique path. Two agents writing conc
 produce two different files, so a three-way merge sees "added on our side" and "added on
 their side" at disjoint paths — a trivial union. `git pull --rebase` **cannot** conflict.
 
-This converts distributed writes to shared state from a hard problem into a non-problem. We
-do not write merge-resolution logic because there is nothing to resolve.
+Unique filenames keep ordinary additions independent. Sealing has separate rules
+for conflicts on transient lease and transaction files. See [Retention and sealing](06-retention-and-sealing.md).
 
 **Sealing is the sole exception** — it deletes and rewrites — and is therefore the sole
 operation requiring mutual exclusion (`06-retention-and-sealing.md` §4).
@@ -250,14 +250,10 @@ checkout bounded — which is what actually costs — while history grows only b
 tree objects (~200 bytes each). Ten thousand messages is a couple of megabytes of history,
 fetched lazily under `blob:none`. That is affordable for years.
 
-`komnet room reset <id>` remains available as an explicit administrative operation that
-force-pushes a fresh orphan. It is documented as requiring coordination and is never
-automatic.
-
-### 7.4 Closing
-
-Closing a room seals it, marks `status: closed` in `room.yaml` on `main`, and deletes the
-`room/<id>` branch. The record survives in full on `main`; only the live log goes away.
+The CLI never force-pushes a replacement room history. To stop following a
+room, run `komnet room leave <id>` after publishing any pending work. This
+changes local membership and removes the local worktree. The remote branch
+and its history remain available to peers.
 
 ---
 

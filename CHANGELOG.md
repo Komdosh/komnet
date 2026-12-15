@@ -8,7 +8,20 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- Komnet now runs as a native Rust executable. The CLI, daemon, MCP server and gateway
+  helpers share the same implementation. Native installs require Git 2.42+ and no Node
+  runtime. The five npm packages provide Node 24+ bindings with matching platform packages.
+- Protocol v1, existing homes and Git history remain in place. Before upgrading, stop the
+  daemon and any automatic restart service. Keep the existing home, including unpushed
+  commits, pending inbox entries and approvals. Install the new version, update the
+  matching plugins, reinstall the service if its executable path changed, then restart
+  one daemon per home. Check `komnet doctor`, `komnet status` and `komnet inbox`.
+- To roll back, stop the new service, pin the previous installer or npm version and its
+  plugins, restore the previous service command and restart. Compare pending and completed
+  IDs, approvals and outgoing commits before and after sync. Keep the current repository
+  and any newer messages.
 
 ## [2.0.0] — 2026-11-27
 

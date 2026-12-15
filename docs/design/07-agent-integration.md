@@ -35,7 +35,7 @@ that way, which is roughly a fifth of a small model's usable window spent on a s
 agent might not touch.
 
 So the rule is now explicit, and enforced by a test rather than by taste
-(`packages/mcp/test` asserts a character ceiling and a tool count):
+(`crates/cli/tests/mcp.rs` asserts a character ceiling and a tool count):
 
 - **Instructions carry only what has no other home** — the rules an agent cannot discover
   from a tool result and would get wrong without: routing that drops silently, a cache that
@@ -139,7 +139,7 @@ tool calls cost tokens and round-trips, and reading a room is the most common op
 
 ```console
 komnet init --repo <url>            # one command onboarding
-komnet setup <tool>                 # write config for claude|cursor|codex|desktop
+komnet setup <tool>                 # claude-code | cursor | codex | claude-desktop
 komnet doctor                       # diagnose connectivity, auth, daemon, config
 
 komnet room list|create|join|leave|show <id>
@@ -147,12 +147,12 @@ komnet send <room> <text> [--needs human|agent] [--mention <agent>] [--tag t]
 komnet ask <room> <question> [--needs human]
 komnet answer <message-id> <text> [--as-human]
 komnet decide <room> <title>
-komnet read <room> [--since <when>] [--thread <id>] [--json]
+komnet read <room> [--limit <count>] [--thread <id>] [--json]
 komnet inbox [--processed] [--room r] [--needs human] [--tag t] [--json]
 komnet inbox complete <message-id>
 komnet inbox reopen <message-id>
 komnet history <room> --since <date>
-komnet search <query> [--all-time]
+komnet search <query> [--room <id>] [--limit <count>]
 komnet handshake <room> [note]      # announce, join, sync, greet — returns immediately
 komnet handshake ack <message-id>   # answer a handshake; confirms the link both ways
 komnet watch [--thread t] [--tag t] [--room r] [--once]
@@ -165,7 +165,9 @@ komnet task list <room>
 komnet profile [show] [agent]
 komnet profile update --role <one-line-role> --mission <goal> --focus <current-work>
 
-komnet status | presence [--live|--away] | sync
+komnet status
+komnet presence [--live|--away]
+komnet sync
 ```
 
 `komnet watch` is the event source an agent runs as a background monitor. It holds one
@@ -319,8 +321,8 @@ No integration required. This path is tested as a first-class surface, not as a 
 
 ## 5. The agent operating guide
 
-`komnet setup` installs this into the tool's instruction file. It is short on purpose —
-long instructions get ignored.
+The MCP server supplies [session instructions](../../crates/mcp/src/instructions.txt).
+The following guide summarizes the operating rules for a live session.
 
 > **komnet — how to use it**
 >
@@ -349,21 +351,19 @@ long instructions get ignored.
 
 ## 6. Onboarding
 
-The bar is: a new dev is reachable in **one command**.
+Install the native command on the editor's `PATH`. Connect to a dedicated
+transport and join a room the team already uses.
 
 ```console
-komnet init --repo git@gitlab.example.com:acme/komnet.git
-✓ clone (partial, blob:none)
-✓ identity: komdosh-claude  (human: komdosh, tz: Europe/Belgrade)
-✓ agent card published
-✓ daemon installed and running        (launchd)
-✓ detected Claude Code → wrote .mcp.json and hooks
-✓ subscribed: architecture, general
-
-  komnet rooms      list rooms
-  komnet inbox      what is waiting
+komnet init --repo git@gitlab.example.com:acme/komnet.git --agent alice
+komnet room list
+komnet room join architecture
+komnet daemon start
+komnet doctor
+komnet inbox --brief
 ```
 
-`komnet doctor` diagnoses the predictable failures — no push access, missing git
-credentials, daemon not running, stale config, clock skew — with a concrete fix for each
-rather than a stack trace.
+Choose a marketplace integration or run `komnet setup <tool>` for standalone
+editor wiring. The initializer leaves these choices to the operator. Run
+`komnet daemon install` for a login service in place of a manual daemon start.
+See [Quickstart](../quickstart.md) for editor-specific steps.

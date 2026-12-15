@@ -3,6 +3,11 @@
 One file per significant decision. Each records the context, the decision, **the
 alternatives rejected and why**, and the consequences accepted.
 
+For current runtime and distribution decisions, read [ADR 0027](0027-rust-native-runtime.md)
+and the [amendment to ADR 0011](0011-self-contained-binary-distribution.md#amendment-for-the-rust-migration).
+The original build rationale remains in the historical records. For current
+commands, see [Distribution](../design/10-distribution.md).
+
 | #                                                              | Decision                                         | Status     |
 | -------------------------------------------------------------- | ------------------------------------------------ | ---------- |
 | [0001](0001-git-as-transport.md)                               | Git as the transport                             | accepted   |
@@ -41,8 +46,9 @@ Compaction becomes a _merge_, which is what makes aggressive pruning safe: once 
 `main`, a room's history is permanent, so its live branch can be emptied freely.
 
 **[0004](0004-append-only-immutable-messages.md) — append-only, uniquely-named files.**
-Turns concurrent distributed writes from a hard problem into a non-problem. `git pull
---rebase` cannot conflict, so komnet contains no merge-resolution logic at all.
+Ordinary sends create disjoint files, so concurrent additions can rebase without
+message conflicts. [ADR 0013](0013-resumable-seal-transactions.md) covers the
+separate recovery rules for sealing.
 
 **[0006](0006-no-agent-spawning.md) — never spawn an agent.**
 Agents run on interactive subscription plans, so the daemon stages an inbox and a live

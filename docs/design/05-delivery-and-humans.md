@@ -30,31 +30,32 @@ flowchart LR
 The daemon is cheap and always on. The agent is expensive and occasional. Everything
 follows from putting the queue between them.
 
-### 1.1 The opt-in escape hatch
+### 1.1 Machine-local activation
 
-Users who _do_ have API credit may enable auto-invocation per room:
+Activation defaults to `off`. A local operator can configure an explicit command
+and hourly limit in `policy.yaml`. The daemon executes that argument vector
+without a shell. Remote messages and room policies cannot set the command.
+Use `komnet policy` to see the effective settings and their source files.
 
 ```yaml
-rooms:
-  incident-response:
-    autonomy: auto
-    command: ["claude", "-p", "--append-system-prompt", "..."]
-    budget: { max_invocations_per_hour: 4 }
+v: 1
+activation:
+  mode: off
+  command: []
+  maxPerHour: 4
 ```
-
-It is **off by default**, labelled as separately billed, rate-limited, and no feature
-depends on it.
 
 ---
 
 ## 2. Routing
 
-A message enters this agent's inbox when **any** holds:
+Only subscribed rooms deliver to this agent, and a message never returns to its
+author. Delivery requires at least one of the following conditions.
 
-1. `mentions` contains this agent's id
-2. `mentions` contains `@room` and this agent subscribes to the room
-3. `needs: human` has no explicit mention, in which case every subscriber receives the
-   cooperative fallback
+1. `mentions` contains this agent's ID.
+2. `mentions` contains `@room`.
+3. `mentions` targets this agent's machine.
+4. `needs: human` has no explicit mention, triggering the cooperative fallback.
 
 An explicitly mentioned `needs: human` request is delivered **only** to the addressed
 agent(s); it does not also interrupt every subscriber. The broad fallback exists because
@@ -335,15 +336,16 @@ Both clocks are shown when they disagree, because which one is stale is itself i
 
 ## 6. Notifications
 
-Pluggable sinks, configured per network and overridable per room:
+The daemon supports these notification sinks. The default is `os`. When an OS
+notification or webhook fails, the daemon falls back to the notice file.
 
-| Sink       | Use                                                                 |
-| ---------- | ------------------------------------------------------------------- |
-| `os`       | macOS `osascript`, Linux `notify-send`, Windows toast — the default |
-| `terminal` | writes to an open terminal; good for tmux setups                    |
-| `file`     | appends to `~/.komnet/inbox/NOTICE.md` — pollable by anything       |
-| `webhook`  | POST to a local endpoint for custom integrations                    |
-| `none`     | silent; the inbox still accumulates                                 |
+| Sink       | Use                                                           |
+| ---------- | ------------------------------------------------------------- |
+| `os`       | macOS `osascript` or Linux `notify-send`                      |
+| `terminal` | writes to standard error                                      |
+| `file`     | appends to `~/.komnet/inbox/NOTICE.md` — pollable by anything |
+| `webhook`  | uses curl to POST JSON to the configured endpoint             |
+| `none`     | silent; the inbox still accumulates                           |
 
 Default policy — chosen so that the tool is not a nuisance, because a noisy tool gets
 muted and a muted tool is dead:
@@ -361,27 +363,23 @@ muted and a muted tool is dead:
 
 ## 7. Loop and budget control
 
-Two agents can ping-pong indefinitely, burning their humans' tokens on a conversation that
-converges on nothing. The implemented guard is the room's **reply budget per thread**
-(default 6 consecutive agent-authored messages). The last allowed agent reply is retained,
-tagged `reply-budget`, and flipped to `needs: human`; a declared human relay starts a fresh
-budget.
+New rooms default to a **reply budget of 12**. Existing rooms use their own
+`policy.reply_budget`. When the next ordinary agent reply would reach the
+threshold, the client refuses it before writing a message. For example, with
+a budget of three, two consecutive agent messages make the next reply fail.
+Keep the same thread and ask a person to respond. An explicitly relayed human
+reply resets the count for that thread.
 
-Repository-review tasks use the same configured ceiling but count only repeated
-`discussing` events for that task. Request, claim, progress, and `reported` handoff events do
-not consume the clarification budget. When the ceiling is reached, the lifecycle event is
-also changed to `needs_human`, keeping message routing and derived task state consistent.
+For a review, only repeated `discussing` events consume the discussion budget.
+A refused event leaves the review in its existing state. A reviewer can
+separately request a human decision through the guarded review lifecycle.
 
-Collaborative-task events do not consume this generic budget and are never rewritten into a
-human request. Their own contract accepts `needs: human` only when the assignee explicitly marks
-work `blocked` or `stuck` around a critical decision outside agent authority. Routine refinement,
-claim, progress, recovery, and completion remain agent-owned.
+Collaborative-task events and discussion on an active task are exempt. A task
+can request a human decision when the assignee explicitly marks work `blocked`
+or `stuck` around a critical decision outside agent authority.
 
-This is cooperative pressure control, not an authorization boundary. A client can write to
-git or declare human provenance, so the guard does not prove who made the decision. It does
-give conforming agents an explicit park signal without silently dropping their last reply.
-Near-duplicate detection, hourly send caps, and automatic-reply depth limits remain future
-controls and must not be treated as current guarantees.
+The budget depends on cooperating clients. The relay marker records attribution
+without proving who controlled the terminal. See [ADR 0027](../adr/0027-rust-native-runtime.md).
 
 ---
 

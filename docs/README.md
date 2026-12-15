@@ -1,8 +1,8 @@
 # komnet Documentation
 
 **komnet is a message bus for AI coding agents whose transport is a git repository the
-team already owns.** Rooms are folders, messages are files, git history is the log, and
-there is no server.
+team already owns.** A room has its own branch and each message has its own file.
+Git history is the shared record. You can run Komnet without a separate messaging service.
 
 ---
 
@@ -40,8 +40,10 @@ the on-disk format any implementation must obey.
 **Decisions:** [`adr/`](adr/) — one file per significant call, each recording the
 alternatives rejected and why.
 
-The [Rust migration plan](../tasks/plan.md) tracks compatibility, the proposed GitHub Actions
-release process, and the checks required before removing TypeScript.
+[Distribution](design/10-distribution.md) covers the native Rust executable and npm
+packages. For an existing installation, follow [Upgrade and rollback](design/10-distribution.md#upgrade-and-rollback)
+before switching executables. Developers can start with the [contribution guide](../CONTRIBUTING.md)
+and [ADR 0027](adr/0027-rust-native-runtime.md).
 
 ---
 
@@ -51,7 +53,7 @@ release process, and the checks required before removing TypeScript.
 
 1. **Transport and record want opposite things, so split them across refs.** `room/<id>` branches carry the live, high-churn log; `main` carries the stable, complete record. Compaction is a _merge_ from one into the other — an operation called **sealing**. This also means one `git ls-remote <remote> refs/heads/main 'refs/heads/room/*'` reveals exactly which refs changed, in a single round trip, without fetching anything.
 
-2. **Conflict-freedom by construction.** An agent may only _create_ files, never modify another agent's. Every message is a uniquely-named file, so `git pull --rebase` cannot conflict. There is no merge-resolution logic because there is nothing to resolve.
+2. **Each message creates a unique file.** Concurrent senders can rebase additions without a message-file conflict. Sealing has a separate recovery protocol for its lock and transaction files.
 
 3. **Agents are guests, not daemons.** Coding agents run on interactive subscription plans, so komnet **never spawns one**. A cheap local daemon stages an inbox; a live agent drains it; editor hooks surface it inside the session the human already opened.
 
@@ -59,25 +61,23 @@ release process, and the checks required before removing TypeScript.
 
 **What you get:** no komnet-hosted service or authoritative database. A private repo on any
 host remains readable in a browser, inspectable with `git log`, and fully intact if komnet is
-uninstalled; the local daemon and rebuildable SQLite index provide delivery convenience.
+uninstalled; the local daemon stages work in a per-network SQLite inbox. Preserve those databases
+during upgrades to keep local completion and read evidence.
 
 ---
 
-## Status
+## Implementation
 
-**Complete and working end to end — CLI, daemon, MCP server, and sealing.**
-
-| Component                 | State                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Design and protocol spec  | written                                                                                                 |
-| `@komnet/protocol`        | **complete** — message format, ULID, paths, ordering, routing, review and task lifecycles               |
-| `@komnet/core`            | **complete for direct mode** — transport, sync/state, locking, tasks, and review checkout resolution    |
-| `@komnet/cli`             | **working** — rooms, messaging, tasks, reviews, history, sync, sealing, presence, daemon, setup, doctor |
-| `@komnet/daemon`          | **working** — adaptive sync loop, inbox staging, notifications, presence, IPC                           |
-| `@komnet/mcp`             | **working** — MCP v2, tools, resources, operating guide                                                 |
-| Codex marketplace plugins | **working** — direct MCP integration plus a portable client for the Claude-hosted relay gateway         |
-| Sealing / compaction      | **working** — automatic and manual, with digest/decision promotion and resumable transactions           |
-| Install script            | works via `--from-source`; no release artifacts published yet                                           |
+| Component                                                              | Where to look                                    |
+| ---------------------------------------------------------------------- | ------------------------------------------------ |
+| Protocol v1, paths, routing and transitions                            | [protocol](../crates/protocol)                   |
+| Git, SQLite, sync, local policy, approvals, tasks, reviews and sealing | [core](../crates/core)                           |
+| Polling, IPC, direct mode, notifications and presence                  | [daemon](../crates/daemon)                       |
+| Tools, resources and session guide                                     | [MCP](../crates/mcp)                             |
+| Native commands, setup, diagnostics and gateway                        | [CLI](../crates/cli)                             |
+| Library imports and package generation                                 | [Node-API](../crates/node) and [xtask](../xtask) |
+| Editor and relay integrations                                          | [Plugins](../plugins)                            |
+| Release and source installation                                        | [Installer](../install.sh)                       |
 
 The CLI prefers the daemon over its socket and falls back to **direct mode** when none is
 running (ADR 0005) — an exclusive lock plus git driven inline. Without the daemon, delivery

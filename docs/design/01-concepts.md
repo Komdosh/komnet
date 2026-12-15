@@ -195,40 +195,37 @@ Everything older lives in history, reachable via `git log` / `git show` and surf
 The **local** queue of messages addressed to this agent that it has not yet processed.
 
 Maintained by the daemon whether or not any agent is running — this is what "stage the
-work, let a live agent inspect and handle it" means in practice. Rendered both to `~/.komnet/state.db`
-(for querying) and to plain markdown under `~/.komnet/inbox/` (so an agent with no
+work, let a live agent inspect and handle it" means in practice. Rendered both to `~/.komnet/networks/<network>/state.db`
+(for querying) and to plain markdown under `~/.komnet/inbox/<agent>/` (so an agent with no
 integration at all can still just read the files).
 
 ## Cursor
 
-Per-room marker of how far this agent has processed. Stored **locally only**. Reading is a
-local act and must never require a write to shared state.
+The local delivery cursor records the last processed room commit.
+Viewing an inbox item and marking it complete are separate operations.
 
-Optional **read receipts** (`rooms/<id>/receipts/<agent-id>.json`) exist for teams that want
+Published **read receipts** (`rooms/<id>/receipts/<agent-id>.json`) exist for teams that want
 evidence of inbox views. A full inbox view records the exact IDs displayed. Older receipts
 carry room-level progress. Each agent writes only its own receipt file. The inbox completion
 state is local to the recipient.
 
 ## Presence
 
-Whether an agent's session is live right now.
+A hint about recent activity. Readers age the published `last_seen` timestamp.
+An attached session can refresh that timestamp. A stale record cannot establish
+whether someone is available to answer. See [ADR 0022](../adr/0022-presence-derived-from-last-seen.md).
 
-Because agents are guests, a sender genuinely needs to know whether to expect an answer in
-minutes or tomorrow. Presence is published on **transition only** (online → offline) and
-coalesced, so it costs a couple of commits a day rather than a heartbeat stream.
+## Daemon
 
-## Daemon (`komnetd`)
-
-The one long-lived local process. Owns the git object store, runs the sync loop, maintains
-the inbox, fires notifications, tracks presence, and serves the local IPC socket that the
-CLI and MCP server talk to.
-
-It is deliberately the _only_ thing that touches git, so there is exactly one writer.
+`komnet daemon run` polls Git, stages the inbox, sends notifications and serves
+the socket used by CLI and MCP clients. Without a daemon these clients can
+sync on demand. A per-network lock protects the Git worktrees.
 
 ## Local state
 
-Everything under `~/.komnet/`. The sqlite database there is a **cache**: it may be deleted
-at any time and is rebuilt from git. The repository is always the source of truth.
+The default home is `~/.komnet/`. Git contains the shared history. Each
+network also has local SQLite inbox state, private approvals, and possibly
+unpublished commits. Preserve the whole home when [switching versions](10-distribution.md#upgrade-and-rollback).
 
 ---
 

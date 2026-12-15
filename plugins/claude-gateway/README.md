@@ -17,8 +17,15 @@ Code's cross-session messaging to push into a running session.
 
 ## Install
 
-Requires the `komnet` CLI on PATH, and a configured network
-(`komnet init --repo <url>`).
+Install the native `komnet` CLI on PATH and configure a network with `komnet init --repo <url>`.
+The relay uses `komnet gateway watch-inbox`. Set `KOMNET_NETWORK` before starting the relay
+to select a network and `KOMNET_RELAY_POLL_MS` to change the polling fallback.
+
+When upgrading from 2.0.0, update the gateway plugin together with the CLI and restart the
+human-started relay. The old watcher can claim queued requests but misses replies in the
+structured inbox response. Check `komnet inbox --json` for pending replies during the transition.
+Keep the existing `gateway` directory. Project keys, queued requests and pending reply files
+continue to work with the native commands.
 
 Start the gateway session with a stable address:
 

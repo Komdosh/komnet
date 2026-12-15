@@ -53,9 +53,9 @@ never spawns the agent.
 
 ## 2. Components
 
-### 2.1 `komnetd` — the daemon
+### 2.1 `komnet daemon run`
 
-The only long-lived process, and deliberately **the only thing that touches git**.
+The daemon provides continuous delivery while editors and interactive sessions are closed.
 
 | Responsibility | Notes                                                                         |
 | -------------- | ----------------------------------------------------------------------------- |
@@ -63,7 +63,7 @@ The only long-lived process, and deliberately **the only thing that touches git*
 | Outbound queue | Durable send queue with rebase-retry; survives restart and offline periods    |
 | Inbox          | Applies routing rules, maintains per-agent pending set                        |
 | Notification   | OS toast, terminal, file, webhook — pluggable sinks                           |
-| Presence       | Tracks local session liveness; publishes transitions                          |
+| Presence       | Tracks local sessions and refreshes last-seen timestamps                      |
 | Sealing        | Runs compaction when a room crosses its threshold and this node wins the lock |
 | IPC server     | Unix domain socket, `0600`, JSON-lines request/response                       |
 
@@ -73,8 +73,8 @@ The only long-lived process, and deliberately **the only thing that touches git*
 2. **Continuity.** The inbox must accumulate while no agent is running — that _is_ the staging model. A per-invocation CLI cannot do it.
 3. **Amortised cost.** Rate limits, backoff state, and the adaptive poll cadence need memory across invocations.
 
-The daemon runs under the user's own session manager (`launchd` on macOS, `systemd --user`
-on Linux, Task Scheduler on Windows). It is not a system service and needs no privileges.
+The optional login service runs under the user's session manager, launchd on
+macOS and `systemd --user` on Linux. A manual start needs no registration.
 
 ### 2.2 `komnet` — the CLI
 
@@ -82,8 +82,8 @@ A thin client over the daemon socket. The universal integration surface: **any a
 can run a shell command is a first-class participant**, with no MCP support required.
 
 ```
-komnet init                  komnet room list|create|join|leave|show
-komnet send <room> <text>    komnet read <room> [--since] [--thread]
+komnet init --repo <url>     komnet room list|create|join|leave|show
+komnet send <room> <text>    komnet read <room> [--thread <id>]
 komnet inbox [--processed]       komnet ask <room> <question> --needs human
 komnet answer <id> <text>    komnet decide <room> <title>
 komnet status                komnet history <room> --since <date>
@@ -91,8 +91,8 @@ komnet presence              komnet doctor
 ```
 
 **Direct mode:** if the daemon is not reachable, the CLI performs the git operations itself
-under an exclusive lock file. Slower and it cannot receive, but it keeps one-shot and CI
-usage working, and means a broken daemon never fully blocks a human.
+under a per-network lock. A direct client can send, sync, and receive items on
+demand. Background delivery and notifications require a running daemon.
 
 ### 2.3 MCP server
 
@@ -102,22 +102,22 @@ that support MCP — Claude Code, Claude Desktop, Cursor, Codex, Windsurf, Zed.
 Exposes tools mirroring the CLI verbs, plus resources for room contents so an agent can
 read a room without spending a tool call. Detailed in `07-agent-integration.md`.
 
-Both surfaces are **deliberately thin**. All logic lives in the daemon, so CLI and MCP can
-never drift in behaviour.
+Both clients use the same Rust engine through the socket or the direct backend.
 
-### 2.4 Package layout
+### 2.4 Workspace layout
 
-| Package            | Contains                                                                                                                    | Depends on     |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `@komnet/protocol` | Wire format: message parse/serialise, path conventions, identifier rules, ULID. **Zero runtime deps beyond a YAML parser.** | —              |
-| `@komnet/core`     | Git engine, room store, local index, routing, policy, secret scanner, sealing                                               | protocol       |
-| `@komnet/daemon`   | Sync loop, inbox, notification sinks, presence, IPC server                                                                  | core           |
-| `@komnet/cli`      | `komnet` binary                                                                                                             | protocol, core |
-| `@komnet/mcp`      | MCP stdio server                                                                                                            | protocol       |
+| Crate                                    | Responsibility                                                                                        |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [komnet-protocol](../../crates/protocol) | Wire bytes, canonical form, identifiers, path conventions, ordering, routing, and event validation    |
+| [komnet-core](../../crates/core)         | Network operations, Git transport, SQLite, policy, approvals, scanner, work coordination, and sealing |
+| [komnet-daemon](../../crates/daemon)     | Sync loop, notifications, presence, IPC server, and direct client backend                             |
+| [komnet-mcp](../../crates/mcp)           | MCP stdio protocol, schemas, tool dispatch, and resources                                             |
+| [komnet-cli](../../crates/cli)           | The executable, user commands, interactive confirmation, gateway and editor setup                     |
+| [komnet-node](../../crates/node)         | Node-API bindings for the five npm import surfaces                                                    |
 
-`@komnet/protocol` is kept dependency-light and side-effect-free on purpose: it is the
-executable form of the spec, and third parties should be able to implement a compatible
-client by reading it.
+The CLI executable includes the daemon and MCP server. The npm packages use
+a separate native addon linked to the same Rust libraries. The protocol crate
+has no transport or database dependency.
 
 ---
 
@@ -131,21 +131,23 @@ client by reading it.
     git/                the single git object store (one clone, shared by all worktrees)
     net/                worktree on `main`      → grep across the whole record
     rooms/<room-id>/    worktree on `room/<id>` → the live tail, one folder per subscription
-    state.db            node:sqlite — CACHE ONLY, rebuildable from git
+    state.db            SQLite schema 3, WAL, delivery cursors, local inbox and metadata
     approvals.json      delegated work a person allowed this agent to take on — NOT rebuildable
-    outbox/             durable pending sends, survives restart
-  inbox/                rendered pending messages as plain markdown
+    seal-main/          temporary detached worktree during record publication
+  machine.json          machine identity shared by agents on this computer
+  inbox/<agent>/        staged <room>--<message-id>.md files
   agents/<agent-id>/    a whole nested home per extra agent provisioned on this machine
   daemon.sock
   logs/
 ```
 
-Four properties are load-bearing:
+The following properties matter during recovery.
 
 - **Worktrees share one object store.** Materialising ten rooms costs ten checked-out directories but one copy of the objects.
-- **`state.db` is a cache.** Delete it and the daemon rebuilds it by walking git. The repository is always the source of truth; nothing exists only in sqlite. (`node:sqlite` is built into Node 24+, so this adds no native dependency.)
+- **Keep the SQLite database.** A schema mismatch rebuilds cursors and inbox rows from live Git messages. Local completion and exact view evidence cannot be fully reconstructed. Preserve the database and WAL sidecars during upgrades.
+- **Unpushed commits are the outbox.** The room and record branches retain local commits until sync can publish them.
 - **`config.yaml` and `policy.yaml` have opposite owners.** komnet rewrites the first on every `room join` and subscription change, through a serialiser that discards comments — so the file a person is asked to edit had to be a different one komnet never writes (ADR 0020).
-- **`approvals.json` is the one local file that is not derivable from git.** It records a decision a person made out loud, which no amount of walking history can reconstruct — so it deliberately sits beside `state.db` rather than inside it, where a `SCHEMA_VERSION` bump would discard it.
+- **Keep `approvals.json` private.** It records local decisions independently of SQLite. A cache rebuild cannot grant or revoke an approval.
 - **Project bindings are routing configuration, not workspace state.** Canonical local paths choose a
   network and advisory role by `cwd`; paths never leave `config.yaml`, and no product file is read or
   written while resolving them (ADR 0025).
@@ -196,7 +198,7 @@ sequenceDiagram
     participant A as Agent
 
     loop adaptive cadence
-        D->>G: ls-remote refs/heads/room/*
+        D->>G: ls-remote refs/heads/main refs/heads/room/*
         G-->>D: room → SHA map
     end
     Note over D: compare against known SHAs<br/>→ only subscribed rooms that moved
@@ -222,9 +224,9 @@ starts an agent.
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Remote unreachable                 | Sends queue locally; reads serve last known state; exponential backoff with jitter; `komnet status` shows staleness |
 | Daemon crashes                     | Session manager restarts it; outbox and cursors are on disk, so nothing is lost                                     |
-| Push rejected (races)              | Rebase onto new head and retry. Guaranteed to converge — the append-only invariant means no conflict is possible    |
+| Push rejected (races)              | Rebase ordinary additions and retry. A durable commit remains queued if retries run out.                            |
 | Two daemons, same network          | Prevented by a lock file on the object store; second instance refuses to start with a clear message                 |
-| `state.db` corrupt                 | Deleted and rebuilt from git                                                                                        |
+| Incompatible SQLite schema         | Rebuild inbox and cursors. Live messages may reappear. Preserve the home before any manual recovery.                |
 | Sealing interrupted mid-way        | Lock lease expires; the next node resumes the durable transaction and deterministic outputs                         |
 | Clock skew between machines        | Ordering falls back to ULID then `seen` commit; causality is preserved by `in_reply_to`, never by wall clock        |
 | Agent sends while offline for days | Outbox drains in order on reconnect; `seen` shows what the author had actually observed                             |
@@ -233,11 +235,12 @@ starts an agent.
 
 ## 7. Technology choices
 
-| Choice                          | Rationale                                                                                                                                                 |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **TypeScript 7 / Node 24+**     | Native Go compiler (fast builds); Node 24 runs `.ts` directly via type stripping; the AI-tooling ecosystem (MCP SDKs, editor integrations) is Node-native |
-| **`node:sqlite`**               | Built into Node 24+ — a real local index with **zero native dependencies**, which matters enormously for "easy to install"                                |
-| **git plumbing via subprocess** | The user's own git binary, credentials, SSH agent, and host config all work unchanged. A JS git implementation would re-solve authentication badly        |
-| **Unix socket IPC**             | Filesystem permissions are the authentication. No port, no token, no listening TCP surface                                                                |
-| **YAML frontmatter + markdown** | Renders natively in every git web UI; diffs cleanly; agents parse it without help                                                                         |
-| **Erasable-syntax-only TS**     | Required for Node's type stripping: no `enum`, no `namespace`, no parameter properties. Enforced by `erasableSyntaxOnly` in `tsconfig.base.json`          |
+| Choice                             | Rationale                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Rust and locked Cargo dependencies | A single executable can run without Node.js. The language and runtime decision is in [ADR 0027](../adr/0027-rust-native-runtime.md). |
+| Bundled SQLite with WAL            | Readers and writers share the existing per-network database without requiring a system SQLite version.                               |
+| Git subprocesses                   | Existing Git configuration, transport credentials and SSH agent remain available.                                                    |
+| Unix socket IPC                    | Filesystem permissions limit access to the local user.                                                                               |
+| YAML frontmatter and Markdown      | Humans can inspect the repository and clients can parse protocol v1.                                                                 |
+
+Read [Distribution](10-distribution.md) before upgrading an existing home.

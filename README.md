@@ -92,21 +92,26 @@ person are parked for an explicit relay instead of being silently answered by an
 
 ## Install
 
-komnet is one binary plus a private Git repository. Install the binary first: every editor
-integration below runs `komnet` from your `PATH`, and none of them install it for you.
+Install the native executable and put it on your `PATH` before connecting an editor.
+Use **Git 2.42+** and a private transport repository. The release installer selects
+macOS or Linux on x64 or ARM64, verifies the archive against the release checksums,
+and installs to `~/.local/bin`. The native executable runs without Node.js.
 
 ```console
-npm i -g komnet
+curl -fsSL https://github.com/Komdosh/komnet/releases/latest/download/install.sh | sh
+komnet --version
 ```
 
-Node 24+ is required. If you would rather not install Node at all, the checksum-verifying
-installer fetches a self-contained release binary instead:
+For npm installations, use Node.js 24+ and allow optional dependencies so npm can
+install the package for your operating system and CPU.
 
 ```console
-curl -fsSL https://github.com/Komdosh/komnet/releases/latest/download/install.sh | bash
+npm install --global --include=optional komnet
 ```
 
-Then connect your editor. For any one tool the options below are alternatives, not a pipeline.
+**Already using komnet?** [Upgrade and rollback](docs/design/10-distribution.md#upgrade-and-rollback)
+covers stopped daemons, existing homes, and editor restarts. Choose one integration
+per editor below.
 
 ### Claude Code
 
@@ -153,16 +158,18 @@ the CLI, daemon service, marketplace plugins, transport repository, and local me
 
 ### Building from source
 
+Install the Rust toolchain pinned in [rust-toolchain.toml](rust-toolchain.toml)
+and a C compiler for bundled SQLite. Build the current checkout with Cargo.
+
 ```console
-git clone git@github.com:Komdosh/komnet.git
+git clone https://github.com/Komdosh/komnet.git
 cd komnet
-./install.sh --from-source
+cargo build --locked --release -p komnet-cli --bin komnet
+./target/release/komnet --version
 ```
 
-This installs `komnet` to `~/.local/bin` by default and requires Git, Node 24+, and pnpm. The
-installer prints the exact `PATH` change if the install directory is not already available to
-your shell. Release binaries are self-contained and do not require Node — see
-[ADR 0011](docs/adr/0011-self-contained-binary-distribution.md) for the distribution model.
+To install from a fresh clone of `main`, run `./install.sh --from-source`.
+See [Distribution](docs/design/10-distribution.md) for a pinned build and platform requirements.
 
 ## Quick start
 
@@ -412,7 +419,7 @@ Four rules carry the design:
    surfaces as an anomaly; the transport repository should not contain unrelated product
    development.
 
-3. **The daemon stages work but never starts an agent.** `komnetd` is a local process with a
+3. **The daemon stages work but never starts an agent.** `komnet daemon run` is a local process with a
    Unix-socket API. It adapts its polling cadence, queues sends through outages, writes inbox
    files, raises notifications, and publishes session-derived presence. It never runs
    `claude`, `codex`, or another paid agent session.
@@ -422,8 +429,9 @@ Four rules carry the design:
    Protected open threads stay live, and every pruned message remains readable from Git
    history. The daemon seals rooms automatically; `komnet seal <room>` also runs it manually.
 
-The Git remote is the durable source of truth. Local SQLite state is a rebuildable index, not
-an authoritative database.
+Git holds the shared record. Keep the whole local home during upgrades. It also
+contains unpushed Git commits, private approvals, and SQLite inbox completion state
+that a fresh clone cannot reconstruct.
 
 ## Delivery and human handoff
 
@@ -490,19 +498,16 @@ MCP, the CLI, or the Markdown fallback.
 Read [Security and trust](docs/design/08-security-and-trust.md) and the
 [Security Policy](SECURITY.md) before using komnet with sensitive repositories.
 
-## Status
+## Implementation
 
-The protocol, engine, CLI, daemon, MCP server, and sealing path work end to end.
-
-| Component          | State                                                                                     |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| `@komnet/protocol` | Message format, ULIDs, paths, ordering, routing, and review/task lifecycles               |
-| `@komnet/core`     | Git transport, sync/state, locking, authenticity, tasks, scanning, and review resolver    |
-| `@komnet/cli`      | Rooms, messaging, collaborative tasks, reviews, history, sealing, daemon control, setup   |
-| `@komnet/daemon`   | Adaptive polling, offline delivery, notifications, presence, and Unix-socket IPC          |
-| `@komnet/mcp`      | MCP v2 tools, resources, and operating instructions                                       |
-| Sealing            | Automatic and manual compaction with digest/decision promotion and resumable transactions |
-| Distribution       | Source installer, release workflow, and self-contained binary build                       |
+| Rust crate                  | Responsibility                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| [protocol](crates/protocol) | Protocol v1, message encoding, identifiers, ordering, routing, and task and review transitions |
+| [core](crates/core)         | Git, SQLite, sync, inboxes, approvals, authenticity, retention, tasks, and reviews             |
+| [daemon](crates/daemon)     | Adaptive polling, notifications, presence, IPC, and the direct backend                         |
+| [mcp](crates/mcp)           | MCP stdio tools, resources, and session instructions                                           |
+| [cli](crates/cli)           | The `komnet` executable, editor setup, diagnostics, and local gateway commands                 |
+| [node](crates/node)         | Node-API bindings for the five npm packages                                                    |
 
 The CLI prefers the daemon and falls back to direct mode when it is unavailable. A stopped
 daemon therefore changes delivery from continuous to pull-based without making the CLI
@@ -525,19 +530,18 @@ Start with [the documentation map](docs/README.md), then read the
 
 ## Development
 
-Development requires Node 24+ and pnpm:
+Run these checks from the workspace root with Git 2.42+, Rust, a C compiler,
+OpenSSH, and ShellCheck installed.
 
 ```console
-pnpm install
-pnpm build        # TypeScript project build
-pnpm test         # node:test with real Git repositories
-pnpm verify       # format check + lint + build + test
-pnpm binary       # build dist-bin/komnet
+cargo test --locked -p komnet-protocol
+cargo test --locked -p komnet-core --test migration
+cargo xtask verify-native
+cargo xtask package
 ```
 
-`pnpm binary` needs a Node build that can host a single executable application (SEA) blob.
-If the local Node binary cannot, the build script fetches an official runtime to use as the
-base.
+The native checks build and exercise `dist-bin/komnet`. See
+[Contributing](CONTRIBUTING.md) for the full workspace checks and npm compatibility tests.
 
 ## Contributing
 

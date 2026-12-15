@@ -115,13 +115,13 @@ The engine is a convergent loop, not a delivery guarantee:
 - **Offline sends** queue in the durable outbox and drain in order on reconnect.
 - **Offline record updates** (for example, presence transitions) remain as local `main`
   commits and are rebased/pushed by the same sync loop on reconnect.
-- **Missed polls never lose data.** State is "last known SHA per ref"; whatever accumulated while away arrives in the next successful fetch.
-- **A message is delivered when its file is observed**, not when it was written — so a machine offline for a week receives the whole week at once, in order.
+- **A cursor tracks each subscribed room.** On reconnect the client compares the current tree with the last processed head. It routes added live messages and reports edits and deletions as anomalies.
+- **History outlives the window.** An item added and pruned entirely between two polls may be absent from the live inbox. Use `komnet history <room>` to read past the retained window.
 - **Staleness is visible.** `komnet status` reports last successful sync per network; agents can read it and say "my view is 40 minutes old" rather than answering from stale context as if it were current.
 
-There is no at-most-once or at-least-once subtlety: the log is the state. Re-reading a ref
-yields the same messages. Deduplication is by message `id`, and the local cursor is
-advanced only after a message is durably recorded in the inbox.
+The SQLite transaction inserts addressed rows by unique message ID and advances
+the delivery cursor together. A repeated sync cannot insert a duplicate or clear
+a completion marker. Preserve the local database during upgrades.
 
 ---
 

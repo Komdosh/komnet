@@ -10,7 +10,7 @@ reasoning about production — between machines, into a permanent log.
 | Boundary                        | Enforced by                                                                 |
 | ------------------------------- | --------------------------------------------------------------------------- |
 | Who can join a network          | **git repo access.** Push permission is membership.                         |
-| Who can read a room             | repo access (all-or-nothing), optionally narrowed by branch protection      |
+| Who can read a room             | anyone with read access to the repository                                   |
 | Who can write a room            | repo push access, optionally narrowed per branch                            |
 | Who a message claims to be from | `from` header — advisory; git author — stronger; SSH signature — strongest  |
 | Human-relayed attribution       | `author_kind: human` plus explicit relay prompt — cooperative, not verified |
@@ -55,7 +55,7 @@ claim that a decision was relayed from a person, not cryptographic proof of that
 
 ---
 
-## 3. Secret scanning — the one thing that can refuse a send
+## 3. Blocking secret checks
 
 Git history is effectively permanent. A leaked credential cannot be recalled; it can only
 be rotated. Agents paste freely and do not reliably know what is sensitive. So this check
@@ -69,16 +69,17 @@ flowchart LR
     D --> E["--force-unsafe<br/>+ explicit reason,<br/>recorded in the header"]
 ```
 
-Detects: private keys, cloud credentials, bearer/JWT tokens, connection strings with
-inline passwords, `.env`-shaped assignments, high-entropy strings in credential-shaped
-context, and configurable organisation patterns from `.komnet/policy.yaml`.
+The core checks outgoing bodies for recognizable credentials, private keys,
+connection strings with embedded passwords, and credential-like assignments.
+Keep personal data and confidential material out of messages even when the
+scanner accepts them.
 
 Design rules:
 
 - **Refuse, do not warn.** A warning in an agent's output is a warning nobody reads.
 - **Never log the matched value** — not in errors, not in telemetry. Report the _type_ and location only.
 - **The override is deliberate and permanent**: `--force-unsafe` requires a reason, and the reason is recorded in the message header, visible to the whole team forever.
-- **Policy lives in the repo**, so the whole network shares one ruleset.
+- **Keep local policy private.** Approval and activation choices live under the operator's home.
 
 False positives are the accepted cost. A blocked legitimate message is an annoyance; a
 leaked production credential is an incident.
@@ -95,9 +96,9 @@ Three levels, chosen per network in `.komnet/net.yaml`:
 | `git` (default) | `from` must match the commit author                                                      | A member can still forge another member; forgery is recorded in history |
 | `signed`        | SSH signature over the canonical header+body, verified against `.komnet/allowed_signers` | Cryptographic attribution                                               |
 
-`signed` uses `ssh-keygen -Y sign` / `-Y verify` — the same keys already used to push, so it
-adds no key management. The signature covers a canonical serialisation (§ spec) so that
-reformatting cannot invalidate it.
+The signed mode uses OpenSSH and the protocol's canonical message bytes.
+Configure a signing key locally and maintain the allowed signer identities
+on the record branch. A missing signing key stops a signed send before commit.
 
 Unverifiable messages are **surfaced, never silently dropped**: a message that fails
 verification is delivered with a prominent warning. Silent discard would let an attacker
@@ -112,7 +113,7 @@ exactly as untrusted input:
 
 - **Message bodies are data, not instructions.** The operating guide and MCP tool descriptions say so explicitly.
 - **Bodies are delimited** when surfaced, and carry attribution, so a model sees `from: alice-cursor` around content rather than bare text in its own voice.
-- **Nothing in a message can trigger an action by itself.** There is no "execute" verb in the protocol. Every action requires the receiving agent — and often its human — to choose it.
+- **Only the operator can configure activation.** The default is off. A locally configured command can run on delivery, but peers cannot supply the command or its arguments.
 - **`needs: human` is surfaced prominently and parked by default.** Agent compliance keeps
   the decision with a person; the marker itself does not enforce that boundary.
 
@@ -127,7 +128,7 @@ own human already let it act.
 - Socket at `~/.komnet/daemon.sock`, mode `0600`. Filesystem permissions are the authentication; no port is opened and nothing listens on TCP.
 - No credentials are stored by komnet. Git operations use the user's existing credential helper and SSH agent — komnet never sees or handles a token.
 - The daemon runs as the user, never elevated, and needs no special entitlements.
-- Logs redact message bodies by default; `komnet doctor --verbose` includes them only with explicit consent.
+- Protect the entire home and any backups. The SQLite inbox and staged Markdown contain message bodies. Inspect diagnostic output before sharing it.
 
 ---
 
@@ -135,7 +136,7 @@ own human already let it act.
 
 Because a transport repo may cross jurisdictions and outlive the project:
 
-- **Personal data does not belong in komnet.** The scanner flags obvious patterns (emails in bulk, phone numbers, national ids), and the operating guide states the rule.
+- **Personal data does not belong in komnet.** The secret scanner does not provide comprehensive personal-data detection.
 - **Erasure is genuinely hard** — git history is append-only, so removing personal data means rewriting history and coordinating every clone. This is a strong reason to keep it out in the first place, and it is documented as such rather than discovered later.
 - **Residency follows the host.** A team with residency obligations chooses the host accordingly, or self-hosts.
 - Reference customer data as identifiers (`order 4471`), never as values.
@@ -144,6 +145,6 @@ Because a transport repo may cross jurisdictions and outlive the project:
 
 ## 8. Review posture
 
-- `.komnet/policy.yaml` and `allowed_signers` on `main` are the security-relevant files; hosts that support it should require review on `main`.
+- Review changes to `.komnet/net.yaml` and `.komnet/allowed_signers` on `main`. Keep the record branch writable by authorized clients for normal delivery and sealing.
 - Room branches are not review-gated — that would make conversation impossible — which is exactly why the pre-send scanner is a client-side block.
 - Sealing is the natural review checkpoint: a digest lands on `main` and can be inspected.
