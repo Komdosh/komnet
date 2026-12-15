@@ -51,5 +51,5 @@ body:
     attributes:
       label: Please confirm
       options:
-        - label: "I have read the Status section of the README — the daemon, MCP server, and sealing are not implemented yet."
+        - label: "I checked the README and removed private messages, repository URLs and tokens from this report."
           required: true

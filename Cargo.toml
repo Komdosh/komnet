@@ -28,9 +28,11 @@ komnet-daemon = { path = "crates/daemon" }
 komnet-mcp = { path = "crates/mcp" }
 komnet-cli = { path = "crates/cli" }
 
+# Restrict stripping to the executable. Stripping the symbol table of a
+# Mach-O proc macro or Node-API dylib can leave dyld unable to load it.
 [profile.release]
-strip = "symbols"
-
-# Preserve Mach-O symbol table alignment when dyld loads the Node-API module.
-[profile.release.package.komnet-node]
 strip = "none"
+
+
+[profile.release.package.komnet-cli]
+strip = "symbols"
