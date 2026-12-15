@@ -101,6 +101,16 @@ fn main() -> Result<()> {
             .context("pass the native executable")?,
     )
     .canonicalize()?;
+    let reference = PathBuf::from(
+        env::args_os()
+            .nth(2)
+            .context("pass the verified v2.0.0 executable")?,
+    )
+    .canonicalize()?;
+    ensure!(
+        checked(process(&reference).arg("--version"))?.trim() == "2.0.0",
+        "expected the pinned previous release"
+    );
     let temp = tempfile::Builder::new()
         .prefix("komnet-service-")
         .tempdir_in("/tmp")?;
@@ -140,7 +150,7 @@ fn main() -> Result<()> {
             .arg(&remote),
     )?;
     let fixture = temp.path().join("identity");
-    fs::create_dir(&fixture)?;
+    fs::create_dir_all(fixture.join("logs"))?;
     symlink(&fixture, &link)?;
     let mut installed = Installed {
         binary: source.clone(),
@@ -149,14 +159,18 @@ fn main() -> Result<()> {
         active: false,
     };
     checked(
-        process(&source)
+        process(&reference)
             .args(["init", "--agent", "fixture", "--network", "team", "--repo"])
             .arg(&remote),
     )?;
     let mut previous = None;
-    for name in ["installed", "replacement"] {
+    for (name, executable) in [
+        ("v2-legacy", &reference),
+        ("installed", &source),
+        ("replacement", &source),
+    ] {
         let binary = temp.path().join(name);
-        fs::copy(&source, &binary)?;
+        fs::copy(executable, &binary)?;
         installed.active = true;
         let output = checked(process(&binary).args(["daemon", "install"]))?;
         ensure!(
