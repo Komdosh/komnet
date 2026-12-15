@@ -117,6 +117,9 @@ impl Network {
             git(tree, &["clean", "-fd", "--quiet"])?;
             repaired.push(json!({"worktree":tree,"paths":info["dirty"]}));
         }
+        if ahead(&self.record(), "main")? > 0 && self.repair_legacy_record()? {
+            repaired.push(json!({"worktree":self.record(),"paths":["unpublished seal merge"]}));
+        }
         for r in self.subscriptions() {
             if self.room(&r)?.exists() {
                 let count = self.repair_seal(&r)?;
@@ -131,6 +134,7 @@ impl Network {
         self.repair_record_stage()?;
         let mut drained = vec![];
         if ahead(&self.record(), "main")? > 0 {
+            self.repair_legacy_record()?;
             let _ = push(&self.record(), "main", 3);
         }
         for entry in self.outbox()? {

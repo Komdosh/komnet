@@ -31,8 +31,55 @@ impl Network {
         )?;
         Ok(true)
     }
+    /// Legacy v2 made the raw room merge on local main. Only its exact
+    /// unpublished two-parent tip may be rewound, after matching the room
+    /// transaction and checking that the merge adds no unrelated changes.
+    pub(crate) fn repair_legacy_record(&self) -> Result<bool> {
+        let record = self.record();
+        let range = "refs/remotes/origin/main..HEAD";
+        let subject = git(&record, &["log", "-1", "--format=%s", range])?;
+        let Some((room, id)) = subject
+            .strip_prefix("komnet: seal ")
+            .and_then(|line| line.split_once(" transaction "))
+        else {
+            return Ok(false);
+        };
+        let tx_path = wire::seal_transaction_path(room)?;
+        let parents = git(&record, &["log", "-1", "--format=%P"])?;
+        ensure!(
+            parents.split_whitespace().count() == 2,
+            "unexpected interrupted seal parents"
+        );
+        let body = git(&record, &["show", &format!("HEAD^2:{tx_path}")])?;
+        let tx = Transaction::parse(room, body.as_bytes())?;
+        ensure!(tx.id == id, "unexpected interrupted seal transaction");
+        git(
+            &record,
+            &["merge-base", "--is-ancestor", &tx.source_head, "HEAD^2"],
+        )?;
+        let changes = git(
+            &record,
+            &["diff", "--no-renames", "--name-only", "HEAD^1", "HEAD"],
+        )?;
+        let prefix = format!("rooms/{room}/");
+        ensure!(
+            changes.lines().all(|p| p.starts_with(&prefix)
+                && (wire::is_message_path(p)
+                    || p == tx_path
+                    || p == format!("{prefix}.seal/lock.json"))),
+            "interrupted seal includes unrelated writes"
+        );
+        ensure!(
+            git(&record, &["symbolic-ref", "HEAD"])? == "refs/heads/main",
+            "expected main"
+        );
+        clean_tracked(&record, "main")?;
+        git(&record, &["reset", "--quiet", "--hard", "HEAD^1"])?;
+        Ok(true)
+    }
     fn stage_record<T>(&self, action: impl FnOnce(PathBuf) -> Result<T>) -> Result<T> {
         self.repair_record_stage()?;
+        self.repair_legacy_record()?;
         let stage = self.dir.join("seal-main");
         let base = git(&self.record(), &["rev-parse", "HEAD"])?;
         git(

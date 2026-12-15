@@ -513,9 +513,29 @@ pub fn refresh(tree: &Path, branch: &str) -> Result<()> {
     if git(tree, &["merge-base", "--is-ancestor", &target, "HEAD"]).is_ok() {
         return Ok(());
     }
-    if git(tree, &["merge", "--quiet", "--ff-only", &target]).is_err()
-        && let Err(e) = git(tree, &["rebase", &target])
+    if git(tree, &["merge", "--quiet", "--ff-only", &target]).is_ok() {
+        return Ok(());
+    }
+    // A v2 record outbox may already contain the complete, compact seal
+    // followed by local profile writes. Rebasing it drops the source merge.
+    if branch == "main"
+        && !git(
+            tree,
+            &[
+                "rev-list",
+                "--merges",
+                "--max-count=1",
+                &format!("{target}..HEAD"),
+            ],
+        )?
+        .is_empty()
     {
+        ensure_compact_record(tree)?;
+        if let Err(e) = git(tree, &["merge", "--quiet", "--no-edit", &target]) {
+            let _ = git(tree, &["merge", "--abort"]);
+            return Err(e);
+        }
+    } else if let Err(e) = git(tree, &["rebase", &target]) {
         let _ = git(tree, &["rebase", "--abort"]);
         return Err(e);
     }
@@ -558,7 +578,33 @@ pub fn offline(msg: &str) -> bool {
         .iter()
         .any(|x| m.contains(x))
 }
+// Direct record writers can run before the first sync of an upgraded
+// home. Never publish an interrupted v2 room merge from that route either.
+fn ensure_compact_record(tree: &Path) -> Result<()> {
+    let paths = git(
+        tree,
+        &[
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "refs/heads/main",
+            "--",
+            "rooms/",
+        ],
+    )?;
+    ensure!(
+        !paths.lines().any(|p| wire::is_message_path(p)
+            || p.ends_with("/.seal/lock.json")
+            || p.ends_with("/.seal/transaction.json")),
+        "interrupted room seal on main requires sync before publishing"
+    );
+    Ok(())
+}
+
 pub fn push(tree: &Path, branch: &str, attempts: u32) -> Result<u32> {
+    if branch == "main" {
+        ensure_compact_record(tree)?;
+    }
     for i in 1..=attempts {
         let Err(e) = git(
             tree,

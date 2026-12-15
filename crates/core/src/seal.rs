@@ -124,8 +124,11 @@ impl Transaction {
         if !path.try_exists()? {
             return Ok(None);
         }
-        let tx: Self =
-            serde_json::from_slice(&fs::read(path)?).context("malformed seal transaction")?;
+        Self::parse(room, &fs::read(path)?).map(Some)
+    }
+
+    fn parse(room: &str, bytes: &[u8]) -> Result<Self> {
+        let tx: Self = serde_json::from_slice(bytes).context("malformed seal transaction")?;
         ensure!(
             tx.v == 1
                 && millis(&tx.created_at).is_some()
@@ -147,7 +150,7 @@ impl Transaction {
             "inconsistent seal transaction in {room}"
         );
         tx.paths(room)?;
-        Ok(Some(tx))
+        Ok(tx)
     }
 
     fn paths(&self, room: &str) -> Result<Vec<String>> {
@@ -377,30 +380,36 @@ impl<'a> Room<'a> {
     }
 
     fn unseen_before_prune(&self, plan: &Plan) -> Result<bool> {
+        let mut inbound = plan
+            .messages
+            .iter()
+            .map(|m| &m["header"])
+            .filter(|h| delivery::deliver(h, self.net.agent(), Some(self.net.machine())))
+            .peekable();
+        if inbound.peek().is_none() {
+            return Ok(false);
+        }
         let heads = self.net.state.heads()?;
-        for m in &plan.messages {
-            let h = &m["header"];
-            if delivery::deliver(h, self.net.agent(), Some(self.net.machine())) {
-                let Some(cursor) = heads.get(self.id) else {
-                    return Ok(true);
-                };
-                let path = wire::message_path(h)?;
-                if git(
-                    &self.tree,
-                    &[
-                        "diff",
-                        "--quiet",
-                        "--no-renames",
-                        cursor,
-                        "HEAD",
-                        "--",
-                        &path,
-                    ],
-                )
-                .is_err()
-                {
-                    return Ok(true);
-                }
+        let Some(cursor) = heads.get(self.id) else {
+            return Ok(true);
+        };
+        let changed = git(
+            &self.tree,
+            &[
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "--diff-filter=AM",
+                cursor,
+                "HEAD",
+                "--",
+                &format!("rooms/{}/msg/", self.id),
+            ],
+        )?;
+        let paths: BTreeSet<_> = changed.lines().collect();
+        for header in inbound {
+            if paths.contains(wire::message_path(header)?.as_str()) {
+                return Ok(true);
             }
         }
         Ok(false)

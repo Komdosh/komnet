@@ -52,7 +52,10 @@ case " $* " in
     fi
     ;;
   *" push "*" HEAD:main "*)
-    if [ -f "$HOME/no-main" ]; then fail 'main outage'; fi
+    if [ -f "$HOME/no-main" ]; then
+        git update-ref refs/heads/simulated HEAD
+        fail 'main outage'
+    fi
     if [ -f "$HOME/successor" ]; then
       git "$@"
       git clone --quiet -b room/safety "$HOME/remote.git" "$HOME/new-holder"
@@ -803,5 +806,150 @@ fn seal_does_not_consume_unseen_delivery() {
         assert_eq!(ids(&report["deliveredMessages"]), vec![question.clone()]);
         assert_eq!(f.run("inbox")[0]["id"], question);
         assert_eq!(f.run("sync")["delivered"], 0);
+    });
+}
+
+#[test]
+fn seal_waits_for_unseen_candidate() {
+    isolated(2, |f| {
+        let peer = f.peer();
+        f.four();
+        f.run("sync");
+        peer.run("sync");
+        let question = peer.send(json!({"body":"Please read this", "mentions":["seal-agent"]}));
+        peer.many(&["filler", "newest"]);
+        let deferred = f.run("seal");
+        assert_eq!(deferred["sealed"], 0);
+        assert!(deferred["skipped"].as_str().unwrap().contains("sync"));
+        assert!(f.files(BRANCH, TX).is_empty());
+        assert_eq!(ids(&f.run("sync")["deliveredMessages"]), vec![question]);
+        assert_eq!(f.run("seal")["sealed"], 5);
+    });
+}
+
+fn advance_main(peer: &Fixture) {
+    git(&peer.record, &["pull", "--ff-only", "origin", "main"]);
+    fs::write(peer.record.join("other.txt"), "independent").unwrap();
+    publish(&peer.record, "main");
+}
+
+fn queue_record(f: &Fixture) {
+    fs::write(f.record.join("queued.txt"), "local").unwrap();
+    git(&f.record, &["add", "queued.txt"]);
+    git(&f.record, &["commit", "-m", "queued"]);
+}
+
+fn verify_recovered(f: &Fixture) {
+    let source = serde_json::from_str::<V>(&f.show(BRANCH, TX)).unwrap()["source_head"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let independent = f.remote(&["rev-parse", "main"]);
+    assert!(!f.run("sync")["repaired"].as_array().unwrap().is_empty());
+    assert_eq!(f.show("main", "queued.txt"), "local");
+    assert_eq!(f.show("main", "other.txt"), "independent");
+    assert!(f.files("main", "rooms/safety/msg").is_empty());
+    assert!(f.files("main", "rooms/safety/.seal").is_empty());
+    assert_eq!(f.run("seal")["sealed"], 2);
+    f.remote(&["merge-base", "--is-ancestor", &source, "main"]);
+    f.remote(&["merge-base", "--is-ancestor", &independent, "main"]);
+    assert_eq!(f.files(BRANCH, "rooms/safety/msg").len(), 2);
+    assert!(f.files("main", "rooms/safety/msg").is_empty());
+    assert!(f.files(BRANCH, TX).is_empty());
+}
+
+#[test]
+fn interrupted_merge_preserves_record_outbox() {
+    if env::var_os("SEAL_CRASH_CHILD").is_some() {
+        let home = PathBuf::from(env::var_os("HOME").unwrap()).join("seal-agent");
+        dispatch(&home, Some("acme"), "seal", &json!({"room":"safety"})).unwrap();
+        panic!("crash not injected");
+    }
+    isolated(2, |f| {
+        let peer = f.peer();
+        f.four();
+        f.run("sync");
+        queue_record(&f);
+        let before = git(&f.record, &["rev-parse", "HEAD"]);
+        f.flag("crash");
+        let mut child = Command::new(env::current_exe().unwrap())
+            .args(["--exact", thread::current().name().unwrap(), "--nocapture"])
+            .env("SEAL_CRASH_CHILD", "1")
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        while !f.root.join("merged").is_file() {
+            assert!(
+                child.try_wait().unwrap().is_none() && start.elapsed() < Duration::from_secs(30)
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        f.clear("crash");
+        let stage = f.home.join("networks/acme/seal-main");
+        assert!(stage.join("rooms/safety/msg").is_dir());
+        assert_eq!(git(&f.record, &["rev-parse", "HEAD"]), before);
+        advance_main(&peer);
+        verify_recovered(&f);
+        assert!(!stage.exists());
+    });
+}
+
+#[test]
+fn interrupted_v2_merge_is_never_drained() {
+    isolated(2, |f| {
+        let peer = f.peer();
+        f.four();
+        f.run("sync");
+        f.flag("no-main");
+        f.fail("main outage");
+        f.clear("no-main");
+        queue_record(&f);
+        let id = serde_json::from_str::<V>(&f.show(BRANCH, TX)).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        git(
+            &f.record,
+            &[
+                "merge",
+                "--quiet",
+                "--allow-unrelated-histories",
+                "-m",
+                &format!("komnet: seal safety transaction {id}"),
+                BRANCH,
+            ],
+        );
+        assert!(f.record.join("rooms/safety/msg").is_dir());
+        advance_main(&peer);
+        verify_recovered(&f);
+    });
+}
+
+#[test]
+fn completed_v2_seal_retains_ancestry_after_divergence() {
+    isolated(2, |f| {
+        let peer = f.peer();
+        f.four();
+        f.run("sync");
+        f.flag("no-main");
+        f.fail("main outage");
+        f.clear("no-main");
+        git(&f.record, &["merge", "--quiet", "--ff-only", "simulated"]);
+        let complete = git(&f.record, &["rev-parse", "HEAD"]);
+        let source = serde_json::from_str::<V>(&f.show(BRANCH, TX)).unwrap()["source_head"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        queue_record(&f);
+        advance_main(&peer);
+        f.run("sync");
+        assert_eq!(f.show("main", "queued.txt"), "local");
+        assert_eq!(f.show("main", "other.txt"), "independent");
+        f.remote(&["merge-base", "--is-ancestor", &source, "main"]);
+        f.remote(&["merge-base", "--is-ancestor", &complete, "main"]);
+        assert!(f.files("main", "rooms/safety/msg").is_empty());
+        assert_eq!(f.run("seal")["sealed"], 2);
     });
 }
