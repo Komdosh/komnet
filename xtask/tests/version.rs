@@ -243,3 +243,37 @@ fn rejects_drift_at_each_site_before_writing() {
     }
     git(dir, &["diff", "--exit-code"]);
 }
+
+#[test]
+fn isolated_release_routes_and_partial_recovery() {
+    let source = fixture();
+    let scratch = tempfile::tempdir().unwrap();
+    let src = root().join("xtask/tests/fixtures/rehearsal.sh");
+    let output = Command::new("bash")
+        .arg(src)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", scratch.path())
+        .env("TMPDIR", scratch.path())
+        .env("RUNNER_TEMP", scratch.path())
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_ALLOW_PROTOCOL", "file")
+        .env("GIT_AUTHOR_NAME", "fixture")
+        .env("GIT_COMMITTER_NAME", "fixture")
+        .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+        .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+        .env("EXEC", env!("CARGO_BIN_EXE_xtask"))
+        .env("FIXTURE", source.path())
+        .env("SCRIPTS", root().join("packaging/release"))
+        .env("CARGO_REAL", env!("CARGO"))
+        .current_dir(source.path())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
