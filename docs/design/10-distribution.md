@@ -93,6 +93,13 @@ the `main` and `room/<id>` refs, per-network worktrees, and schema 3. You can
 upgrade one client at a time. Stop every writer using a given home before
 switching its version. A process already running continues to use its old code.
 
+For signed networks, upgrade receiving clients first where possible. In macOS
+tests, a 2.0.0 receiver could wait indefinitely for its signature subprocess,
+including for messages from another 2.0.0 client. The
+[signature fixtures](../../tests/compat/protocol/README.md) check both versions'
+canonical bytes. Keep verification enabled. A Rust receiver can sync the original
+messages from Git without resending them.
+
 1. Record `command -v komnet`, `komnet --version`, and `komnet daemon status`.
    Inspect `komnet status --all-networks` and run `komnet sync --network <id>`
    for each reachable network. Note queued sends and any unfinished seal. Keep

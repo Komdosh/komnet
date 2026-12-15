@@ -149,3 +149,25 @@ index. All 40 release tooling tests passed, including a planted, tracked legacy 
 ShellCheck and actionlint passed against the activated workflows. The local Rust-only
 2.1.0 rehearsal passed 451/451 on arm64 macOS and produced a single executable archive.
 Publication remains on hold pending full comparison, independent review and hosted checks.
+
+## Independent cutover review
+
+- A network created with a nested name in 2.0.0 blocked access to every network in the
+  same home. The new mixed-version fixture checks the nested and sibling networks in
+  both clients, compares status and verifies that the configuration bytes remain intact.
+  Only validated relative components are accepted.
+- The project-bound watcher stayed on its project after a concurrent default change.
+  Tests with the released and candidate clients against a Rust daemon agreed. The
+  unbound client still follows the new default.
+- Packed Node 24 and 26 tests cover the stable daemon shutdown promise, explicit stop,
+  IPC stop and cancellation of a pending client request on close.
+- A single failed Git blob read caused both versions to advance past a valid question.
+  A two-room test now forces that failure in the second room. Rust returns an error
+  without committing either cursor. The retry reported both questions once. Six
+  migration tests passed, including the independent malformed-content case.
+- A 2.0.0 macOS receiver timed out on a signed message from a 2.0.0 sender as well as a
+  Rust sender. Rust recovered and verified both. The old receiver limitation and
+  upgrade order are documented in the [upgrade guide](../docs/design/10-distribution.md).
+- The first hosted service exercise replaced a running Rust service with another Rust
+  installation. The final job also starts with the verified 2.0.0 executable and checks
+  the new process ID after each replacement. Only disposable hosted accounts run it.

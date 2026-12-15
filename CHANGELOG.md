@@ -23,6 +23,15 @@ compatibility changes to the public protocol and CLI require a new major version
   IDs, approvals and outgoing commits before and after sync. Keep the current repository
   and any newer messages.
 
+### Fixed
+
+- A temporary Git read failure now leaves the affected sync pending. Retrying
+  reports messages from every room in that sync exactly once. A malformed message
+  still appears in the unreadable list.
+- Rust receivers complete signature verification for messages from 2.0.0.
+  On signed networks, upgrade receivers first. A 2.0.0 receiver can hang while
+  verifying even another 2.0.0 client's message on macOS.
+
 ## [2.0.0] — 2026-11-27
 
 ### Changed
