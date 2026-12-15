@@ -119,17 +119,6 @@ fn run_stdio(
     cwd: Option<&Path>,
     standalone: bool,
 ) -> Result<()> {
-    let path = match cwd {
-        Some(dir) => dir.canonicalize().or_else(|_| std::path::absolute(dir))?,
-        None => std::env::current_dir()?,
-    };
-    let config = komnet_core::config(home)?;
-    let project = komnet_core::binding(&config, &path)
-        .filter(|(_, binding)| network.is_none_or(|n| binding["network"] == n))
-        .map(|(_, binding)| json!({"network":binding["network"],"role":binding["role"]}));
-    let selected = network
-        .or_else(|| project.as_ref().and_then(|p| p["network"].as_str()))
-        .or_else(|| cwd.and_then(|_| config["defaultNetwork"].as_str()));
     let platform = if cfg!(target_os = "macos") {
         "darwin"
     } else {
@@ -141,7 +130,8 @@ fn run_stdio(
         other => other,
     };
     let environment = json!({"client":"mcp","platform":platform,"architecture":arch});
-    let mut backend = Connection::open(home, selected, direct, true, Some(environment))?;
+    let (mut backend, project) =
+        Connection::open_at(home, network, cwd, direct, true, Some(environment))?;
     if let Some(p) = &project
         && let Err(e) = backend.call(
             Method::ProfileUpdate,

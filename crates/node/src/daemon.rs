@@ -258,24 +258,10 @@ pub async fn native_backend(options: String) -> napi::Result<NativeChannel> {
     tokio::task::spawn_blocking(move || -> Result<NativeChannel> {
         let opts: V = serde_json::from_str(&options)?;
         let home = root(&opts);
-        let cfg = komnet_core::config(&home)?;
-        let project = opts["projectPath"]
-            .as_str()
-            .map(PathBuf::from)
-            .and_then(|path| {
-                let canonical = path.canonicalize().unwrap_or(path);
-                komnet_core::binding(&cfg, &canonical).map(|(_, b)| b)
-            });
-        let network = opts["network"]
-            .as_str()
-            .or_else(|| project.and_then(|b| b["network"].as_str()))
-            .or_else(|| {
-                opts.get("projectPath")
-                    .and_then(|_| cfg["defaultNetwork"].as_str())
-            });
-        let conn = Connection::open(
+        let (conn, _) = Connection::open_at(
             &home,
-            network,
+            opts["network"].as_str(),
+            opts["projectPath"].as_str().map(Path::new),
             opts["forceDirect"] == true,
             opts["session"] == true,
             opts.get("environment").cloned(),

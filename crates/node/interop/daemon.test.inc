@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Layout } from '@komnet/core';
+import { Layout, loadConfig, resolveNetwork } from '@komnet/core';
 import * as d from '@komnet/daemon';
 import { run } from 'komnet';
 
@@ -88,6 +88,39 @@ try {
     assert.equal((await be.call('status')).networkId,'team');
     await be.close();
   } finally { client.close(); }
+
+  // The host process is in another bound folder. A supplied project either
+  // pins its own network or follows the default across config reloads.
+  const second = join(root,'second.git');
+  execFileSync('git',['init','-q','--bare','--initial-branch=main',second]);
+  assert.equal(await run(['init','--agent','test','--network','other','--repo',second]),0);
+  const folder = name => realpathSync(mkdtempSync(join(root,name)));
+  const host = folder('host'), bound = folder('bound'), unbound = folder('unbound');
+  assert.equal(await run(['project','bind',host,'--network','other','--role','Host']),0);
+  assert.equal(await run(['project','bind',bound,'--network','team','--role','Project']),0);
+  const cwd = process.cwd();
+  try {
+    process.chdir(host);
+    for (const forceDirect of [true,false]) {
+      assert.equal(await run(['network','use','team']),0);
+      const pinned = await d.openBackend({layout,forceDirect,projectPath:bound});
+      const dynamic = await d.openBackend({layout,forceDirect,projectPath:unbound});
+      try {
+        assert.equal(dynamic.mode,forceDirect ? 'direct' : 'daemon');
+        assert.equal(pinned.mode,dynamic.mode);
+        assert.equal((await dynamic.call('status')).networkId,'team');
+        assert.equal((await pinned.call('status')).networkId,'team');
+        assert.equal(await run(['network','use','other']),0);
+        assert.equal((await dynamic.call('status')).networkId,'other');
+        assert.equal((await dynamic.networks())[0].id,'other');
+        assert.equal((await pinned.call('status')).networkId,'team');
+        assert.equal((await pinned.networks())[0].id,'team');
+        assert.equal(await run(['network','use','team']),0);
+        assert.equal((await dynamic.networks())[0].id,'team');
+        assert.equal(resolveNetwork(await loadConfig(layout.configPath)).id,'team');
+      } finally { await pinned.close(); await dynamic.close(); }
+    }
+  } finally { process.chdir(cwd); }
   await daemon.stop();
   assert.equal(stopped,true);
   assert.ok(log.some(line=>line.includes('daemon ready')));

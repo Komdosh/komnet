@@ -128,14 +128,19 @@ pub fn binding<'a>(cfg: &'a V, cwd: &Path) -> Option<(&'a String, &'a V)> {
         .max_by_key(|(p, _)| p.len())
 }
 pub fn select(cfg: &V, network: Option<&str>) -> Result<String> {
+    let cwd = env::current_dir()?;
+    let requested = network.or_else(|| binding(cfg, &cwd).and_then(|(_, b)| b["network"].as_str()));
+    resolve_network(cfg, requested)
+}
+
+/// Resolve the configured fallback without consulting the host's working directory.
+pub fn resolve_network(cfg: &V, network: Option<&str>) -> Result<String> {
     let nets = cfg["networks"].as_object().context("missing networks")?;
     ensure!(
         !nets.is_empty(),
         "no networks configured — run: komnet init --repo <url>"
     );
-    let cwd = env::current_dir()?;
     let id = network
-        .or_else(|| binding(cfg, &cwd).and_then(|(_, b)| b["network"].as_str()))
         .or_else(|| cfg["defaultNetwork"].as_str())
         .or_else(|| {
             if nets.len() == 1 {

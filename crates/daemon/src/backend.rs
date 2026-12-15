@@ -165,18 +165,30 @@ impl Connection {
         session: bool,
         environment: Option<Value>,
     ) -> Result<Self> {
+        Ok(Self::open_at(home, network, None, direct, session, environment)?.0)
+    }
+
+    /// Resolve the desktop project once, returning the binding used for this session.
+    pub fn open_at(
+        home: &Path,
+        network: Option<&str>,
+        project_path: Option<&Path>,
+        direct: bool,
+        session: bool,
+        environment: Option<Value>,
+    ) -> Result<(Self, Option<Value>)> {
         let cfg = komnet_core::config(home)?;
+        let path = match project_path {
+            Some(dir) => dir.canonicalize().or_else(|_| std::path::absolute(dir))?,
+            None => std::env::current_dir()?,
+        };
+        let project = komnet_core::binding(&cfg, &path)
+            .filter(|(_, binding)| network.is_none_or(|n| binding["network"] == n))
+            .map(|(_, binding)| json!({"network":binding["network"],"role":binding["role"]}));
         // A project stays on its network even if it matches today's default.
         // Only unbound clients should follow a later `network use`.
-        let cwd = std::env::current_dir()?;
-        let network = network
-            .or_else(|| komnet_core::binding(&cfg, &cwd).and_then(|(_, b)| b["network"].as_str()));
-        let selected = komnet_core::select_network(home, network)?;
-        let requested = if network.is_some() || cfg["defaultNetwork"] != selected {
-            Some(selected.clone())
-        } else {
-            None
-        };
+        let requested = network.or_else(|| project.as_ref().and_then(|p| p["network"].as_str()));
+        let selected = komnet_core::resolve_network(&cfg, requested)?;
         let mut client = if direct {
             None
         } else {
@@ -204,12 +216,17 @@ impl Connection {
                 &json!({"input":{},"environment":environment}),
             );
         }
-        Ok(Self {
+        let connection = Self {
             home: home.to_owned(),
-            network: requested,
+            network: requested.map(str::to_owned),
             client,
             fresh: HashMap::new(),
-        })
+        };
+        Ok((connection, project))
+    }
+
+    fn direct_network(&self, network: Option<&str>) -> Result<String> {
+        komnet_core::resolve_network(&komnet_core::config(&self.home)?, network)
     }
 }
 impl Backend for Connection {
@@ -224,7 +241,8 @@ impl Backend for Connection {
         if let Some(client) = &mut self.client {
             return client.request(Method::Networks, json!({}), self.network.as_deref());
         }
-        komnet_core::dispatch(&self.home, self.network.as_deref(), "networks", &json!({}))
+        let selected = self.direct_network(self.network.as_deref())?;
+        komnet_core::dispatch(&self.home, Some(&selected), "networks", &json!({}))
     }
     fn call(&mut self, method: Method, params: Value, network: Option<&str>) -> Result<Value> {
         let network = network.or(self.network.as_deref());
@@ -240,7 +258,7 @@ impl Backend for Connection {
         if method == Method::InboxDrain {
             bail!(INBOX_DRAIN_DISABLED)
         }
-        let selected = komnet_core::select_network(&self.home, network)?;
+        let selected = self.direct_network(network)?;
         let call =
             |name: &str, p: &Value| komnet_core::dispatch(&self.home, Some(&selected), name, p);
         if method != Method::Sync

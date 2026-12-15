@@ -45,7 +45,7 @@ pub(super) fn invoke(name: &str, args: &[V]) -> Result<V> {
             }
         }
         "resolveNetwork" => {
-            let id = config::select(a, b.as_str())?;
+            let id = config::resolve_network(a, b.as_str())?;
             a["networks"][id].clone()
         }
         "resolveProjectBinding" => {
