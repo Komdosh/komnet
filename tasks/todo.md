@@ -24,7 +24,7 @@ checks and the existing TypeScript checks while that tree remains.
 - [x] **A5** Prototype protocol serialization. Cross-sign and verify both directions using
       throwaway SSH keys. Cover quoted scalars, YAML folding, Unicode, extra keys, empty values,
       timestamps and trailing newlines. Require byte-for-byte canonical form.
-- [ ] **A6** Prototype `crates/node` and `crates/mcp`. Import a synchronous codec, await a
+- [x] **A6** Prototype `crates/node` and `crates/mcp`. Import a synchronous codec, await a
       callback-driven call and connect a client to the SDK-compatible server. Smoke-test a
       packed native module on Node 24/26. Check platform package naming and publishing access.
 - [x] **A7** Add read-only Cargo and parity jobs alongside the existing CI matrix. Prove a
@@ -156,7 +156,7 @@ as its core feature lands. Keep one shared typed request model.
 - [x] **E6** Preserve operator-configured activation with inert executables in isolated tests.
       Verify default off, local-only argv, no shell or message input, per-network rate limit,
       presence suppression and failure logging.
-- [ ] **E7** Implement daemon run/start/stop/status/install/uninstall, signals, logs and
+- [x] **E7** Implement daemon run/start/stop/status/install/uninstall, signals, logs and
       supervisor integration. Check self-launch from a single binary, `dev.komnet.daemon` on
       launchd and user `komnet.service` on systemd. Test service upgrades in isolated OS accounts.
 - [x] **E8** Complete CLI formatting and diagnostics. Verify every [command and flag](parity.md#command-and-integration-contract),
@@ -209,12 +209,12 @@ each module and installer work once the CLI can self-launch.
 - [x] **F6** Update the registry manifest and introspection image. Test the exact advertised
       command and build the image from both documented contexts. Probe a configured home and
       a disposable network.
-- [ ] **F7** Update `ci.yml`, dependency automation, ownership and check requirements.
+- [x] **F7** Update `ci.yml`, dependency automation, ownership and check requirements.
       Compare native and legacy evidence. Verify candidate jobs have no publication side effects.
 - [x] **F8** Replace `autorelease.yml` internals. Rehearse manual minor, automated patch,
       no-op, breaking stop, duplicate-tag rejection, concurrent main movement and dry run.
       Verify the actual bumped tree including its lockfile.
-- [ ] **F9** Replace `release.yml` internals. Exercise reusable, manual and tag routes,
+- [x] **F9** Replace `release.yml` internals. Exercise reusable, manual and tag routes,
       all target smoke tests, archive validation, GitHub draft, npm staging and registry
       readback against fixtures. Simulate partial failure and resume without double publication.
 
@@ -224,7 +224,7 @@ metadata from a single SHA. Record the results and measured differences.
 
 ## G. Delete TypeScript and cut over
 
-- [ ] **G1** Refresh the reference against main and the latest release. Reconcile intervening
+- [x] **G1** Refresh the reference against main and the latest release. Reconcile intervening
       bug fixes and case IDs. Close the dual-run comparison with zero unexplained differences.
       Preserve old releases, standalone fixtures and the case ledger.
 - [x] **G2** In the candidate tree, remove all five package `src` and `test` TypeScript trees,

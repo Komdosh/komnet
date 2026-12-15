@@ -27,11 +27,10 @@ captured, then `cargo run --locked -p komnet-compat -- ledger /path/to/log`.
 All 451 mappings are mandatory. A passing test name is necessary and
 the reviewer must also check that the assertions exercise the old behavior.
 
-## In progress
+## Status
 
-Use [the checklist](todo.md) for open gates. Complete the combined test pass and package
-checks, run read-only candidate CI, then verify the Rust-only cutover before merging.
-All public publishing remains pending.
+See [the checklist](todo.md) for open gates. The entries below are chronological.
+The latest entry supersedes earlier pending results.
 
 ## Wire and release checks
 
@@ -220,3 +219,46 @@ manifest and license of notify 8.2.2. Negative controls rejected missing, unknow
 and combined unreviewed licenses. A local rehearsal at `9e4651c` confirmed the
 push hold, all eleven manual release edits and the bundle. Keep main on hold
 until the hosted Rust candidate and the main-branch dry run have passed.
+
+## Final review and registry isolation
+
+The main branch was still `9777e30471413235f4e1c09dad0b36772ddedaf8` and the
+latest stable release was still 2.0.0 at the final comparison. The four reference
+transcripts in the dual matrix had no missing or unexpected case names. The
+Rust-only checkout contains no tracked JavaScript or TypeScript sources.
+
+A clean 2.1.0 rehearsal passed both Rust ledgers and the mixed-client suite.
+Its unpinned `npx komnet mcp` check then reported 2.0.0 from a pre-existing global
+installation, despite an isolated HOME. The check now selects an empty npm prefix.
+The original tarballs passed with the corrected consumer on Node 24 and 26.
+A separate final review through `571f67d` covered the service check, licenses,
+registry isolation and workflow handoff. No blocking findings remained.
+
+All six proposed npm platform names and the five existing package versions were
+available for 2.1.0. The publishing environment provided the expected secret name.
+This checks configuration only. Successful publication and registry readback must
+establish effective write permission for each new name.
+
+### Timing investigation
+
+Three successive hosted arm64 macOS comparisons measured median send plus sync
+of 944 → 557, 746 → 530 and 486 → 729 ms. The same runs measured one three-message
+seal each at 1809 → 2167, 1556 → 1884 and 1840 → 2214 ms. All pairs are 2.0.0 → Rust.
+A separate local run instrumented the same interop fixture with a Git command
+counter. Between consecutive steady-state message commits, calls increased from
+33 to 35, still with one push and one fetch. Sealing increased from 89 to 143 Git
+calls, including additional lease, ancestry and worktree checks. Both performed
+seven pushes. Retain recovery and ownership checks despite the observed macOS cost.
+No quiet interval fetched or committed. Compare uninstrumented timings on the
+same runner, since invoking a wrapper changes process costs.
+
+## Rust-only matrix
+
+The [Rust-only run](https://github.com/Komdosh/komnet/actions/runs/49510837937)
+at `60ba4eb456f8ef9a227db60e2ca55080bac14b3e` passed 526 native tests per target
+and mapped 451/451 cases on each. Both CPUs on each OS successfully started the
+released 2.0.0 service, installed and replaced Rust, then removed the service twice.
+The macOS checks observed launchd deregistration. Linux checked the systemd user unit.
+The six npm targets passed their Node 24 and 26 consumers. The eleven downloaded
+tarballs matched SHA-512. Candidate jobs had read-only permissions. GitHub reported
+no branch rules or required reviews on main. No repository controls were changed.
