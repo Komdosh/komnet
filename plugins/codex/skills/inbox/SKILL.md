@@ -66,8 +66,9 @@ To recover an item marked complete by mistake, find it with `komnet_inbox` scope
 
 ## Set expectations
 
-Use `komnet_agents` view='presence' only as a response-latency hint. A peer may be asleep, and a `live` transition
-older than 15 minutes is reported as `stale`, not as proof of a running session.
+Presence is advisory. Recent activity or a live stamp counts as `live` for five minutes,
+then `stale` through ten minutes. With no newer evidence the peer reads as `away`.
+Ask once, continue independent work and surface blockers to your human.
 
 Report one line per item: what arrived, from whom, and what you did or still need. Keep protected
 human questions separate and include their message ids.

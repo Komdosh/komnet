@@ -75,8 +75,8 @@ The normal path is requester `requested` → reviewer `reviewing` → reviewer `
 `completed`, `expired`, and `cancelled` are terminal. Repository coordinates never change during a
 task; a new head requires a new review.
 
-Use `needs_human` only for a genuine person-level trade-off. If bounded discussion is parked by the
-room reply budget, load `$human-handoff` and present the unresolved point with evidence and options.
+Use `needs_human` only for a genuine person-level trade-off. If the room reply budget refuses a
+`discussing` update, load `$human-handoff` and present the unresolved point with evidence and options.
 
 ## Handle failure explicitly
 

@@ -286,3 +286,20 @@ pub fn run(a: &Args, be: &mut Connection) -> Result<i32> {
     }
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn repeat_notifications_are_suppressed_until_evicted() {
+        let mut seen = Seen::default();
+        for n in 0..5000 {
+            assert!(seen.insert(&n.to_string()));
+        }
+        assert!(!seen.insert("0"));
+        assert!(seen.insert("5000"));
+        assert!(seen.insert("0"));
+        assert!(!seen.insert("5000"));
+        assert_eq!(seen.ids.len(), 5000);
+    }
+}

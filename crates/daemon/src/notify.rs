@@ -85,11 +85,20 @@ pub fn summarize(messages: &[&V]) -> V {
     json!({"title":title,"body":body,"urgent":messages.iter().any(|m|urgent(&m["header"]))})
 }
 fn webhook(url: &str, v: &V) -> Result<bool> {
-    let mut child = Command::new("curl")
+    let mut command = Command::new("curl");
+    if url.starts_with("http://127.0.0.1:") || url.starts_with("http://[::1]:") {
+        command.env("no_proxy", "127.0.0.1,::1");
+    }
+    let mut child = command
         .args([
             "--disable",
             "--silent",
-            "--fail",
+            "--proto",
+            "=http,https",
+            "--output",
+            "/dev/null",
+            "--write-out",
+            "%{http_code}",
             "--max-time",
             "5",
             "-H",
@@ -100,7 +109,7 @@ fn webhook(url: &str, v: &V) -> Result<bool> {
             url,
         ])
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
     let write = child
@@ -108,7 +117,8 @@ fn webhook(url: &str, v: &V) -> Result<bool> {
         .take()
         .context("missing webhook pipe")?
         .write_all(&serde_json::to_vec(v)?);
-    Ok(child.wait()?.success() && write.is_ok())
+    let result = child.wait_with_output()?;
+    Ok(write.is_ok() && result.status.success() && result.stdout.starts_with(b"2"))
 }
 pub fn deliver(options: &Options, v: &V) -> Result<()> {
     let title = text(&v["title"]);
@@ -247,5 +257,58 @@ mod tests {
         let options = json!({"command":["/usr/bin/true"],"maxPerHour":1,"mode":"command"});
         assert!(activate(&options, &mut recent).unwrap());
         assert!(!activate(&options, &mut recent).unwrap())
+    }
+
+    #[test]
+    fn webhook_posts_json_and_falls_back_to_notice() {
+        use std::{
+            io::{BufRead, BufReader, Read},
+            net::TcpListener,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let mut options = Options::new(dir.path());
+        options.notifier = "webhook".into();
+        let payload = json!({"title":"Decision","body":"Local test","urgent":true});
+        let notice = dir.path().join("inbox/NOTICE.md");
+        for status in ["204 No Content", "503 Service Unavailable"] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            options.webhook = Some(format!("http://{}/event", listener.local_addr().unwrap()));
+            let server = std::thread::spawn(move || {
+                let (stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut reader = BufReader::new(stream);
+                let mut headers = String::new();
+                while !headers.ends_with("\r\n\r\n") {
+                    assert_ne!(reader.read_line(&mut headers).unwrap(), 0);
+                }
+                assert!(headers.starts_with("POST /event HTTP/1.1"));
+                let headers = headers.to_ascii_lowercase();
+                assert!(headers.contains("content-type: application/json"));
+                let len = headers
+                    .lines()
+                    .find_map(|s| s.strip_prefix("content-length: "))
+                    .unwrap()
+                    .parse::<usize>()
+                    .unwrap();
+                let mut bytes = vec![0; len];
+                reader.read_exact(&mut bytes).unwrap();
+                write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n"
+                )
+                .unwrap();
+                serde_json::from_slice::<V>(&bytes).unwrap()
+            });
+            deliver(&options, &payload).unwrap();
+            assert_eq!(server.join().unwrap(), payload);
+            assert_eq!(notice.exists(), status.starts_with('5'));
+        }
+        assert!(
+            fs::read_to_string(notice)
+                .unwrap()
+                .contains("**Decision** — Local test")
+        );
     }
 }

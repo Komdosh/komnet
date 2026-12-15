@@ -376,6 +376,29 @@ fn k387_stalled_dedup() {
 
 #[test]
 fn ipc_method_matrix() {
+    exercise_methods(true);
+}
+
+#[test]
+fn direct_method_matrix() {
+    // In-process direct calls spawn Git. Give this test its own cleared process
+    // environment rather than changing the environment of other running tests.
+    if std::env::var_os("KOMNET_ISOLATED_MATRIX").is_none() {
+        let t = Test::new();
+        let executable = std::env::current_exe().unwrap();
+        let output = t
+            .process(executable.to_str().unwrap())
+            .args(["--exact", "direct_method_matrix", "--nocapture"])
+            .env("KOMNET_ISOLATED_MATRIX", "1")
+            .output()
+            .unwrap();
+        assert!(checked(output, 0).contains("1 passed"));
+    } else {
+        exercise_methods(false);
+    }
+}
+
+fn exercise_methods(daemon: bool) {
     use komnet_daemon::{Backend, Connection, METHODS, Method};
     let t = Test::pair();
     let mut direct = Connection::open(&t.home("bob"), None, true, false, None).unwrap();
@@ -400,12 +423,21 @@ fn ipc_method_matrix() {
         &["ask", "general", "Any news?", "--mention", "bob"],
     )["id"]
         .take();
-    let mut d = Running::start(&t);
-    let mut client = d.client();
+    let mut d = daemon.then(|| Running::start(&t));
+    let mut client = if daemon {
+        Connection::open(&t.home("bob"), None, false, false, None).unwrap()
+    } else {
+        direct
+    };
+    assert_eq!(client.mode(), if daemon { "daemon" } else { "direct" });
     let mut seen = std::collections::BTreeSet::new();
     let mut call = |method: Method, params: Value| {
         seen.insert(method.as_str());
-        let reply = client.request(method, params, None);
+        let reply = if method == Networks && !daemon {
+            client.networks()
+        } else {
+            client.call(method, params, None)
+        };
         if method == InboxDrain {
             assert_eq!(
                 reply.unwrap_err().to_string(),
@@ -416,10 +448,18 @@ fn ipc_method_matrix() {
         reply.unwrap_or_else(|e| panic!("{method:?}: {e}"))
     };
     let room = json!({"room":"general"});
-    assert_eq!(call(Ping, json!({}))["agent"], "bob");
-    assert_eq!(call(SessionOpen, json!({}))["sessions"], 1);
+    if daemon {
+        assert_eq!(call(Ping, json!({}))["agent"], "bob");
+        assert_eq!(call(SessionOpen, json!({}))["sessions"], 1);
+    }
     assert_eq!(call(Networks, json!({}))[0]["id"], "team");
-    assert_eq!(call(Status, json!({}))["daemon"]["sessions"], 1);
+    let status = call(Status, json!({}));
+    assert_eq!(status["agentId"], "bob");
+    if daemon {
+        assert_eq!(status["daemon"]["sessions"], 1)
+    } else {
+        assert!(status.get("daemon").is_none())
+    }
     assert!(call(Sync, json!({}))["recorded"].is_number());
     assert_eq!(call(Health, json!({}))["degraded"], false);
     assert_eq!(
@@ -544,10 +584,13 @@ fn ipc_method_matrix() {
     );
     assert_eq!(call(SealCheck, extra.clone())["shouldSeal"], false);
     assert_eq!(call(Seal, extra)["sealed"], 0);
-    assert_eq!(call(SessionClose, json!({}))["sessions"], 0);
-    assert_eq!(call(Shutdown, json!({}))["stopping"], true);
-    eventually(|| d.child.try_wait().unwrap().is_some());
-    assert!(d.child.wait().unwrap().success());
+    if let Some(ref mut d) = d {
+        assert_eq!(call(SessionClose, json!({}))["sessions"], 0);
+        assert_eq!(call(Shutdown, json!({}))["stopping"], true);
+        eventually(|| d.child.try_wait().unwrap().is_some());
+        assert!(d.child.wait().unwrap().success());
+    }
+    seen.extend(exclusions.iter().map(|m| m.as_str()));
     assert_eq!(seen, METHODS.iter().map(|m| m.as_str()).collect());
 }
 
@@ -622,5 +665,121 @@ fn mismatched_daemon_identity_and_stale_version() {
         }
         peer.join().unwrap();
         fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn activation_uses_only_local_arguments_and_respects_presence() {
+    let t = Test::pair();
+    let recorder = t.home("record-arguments");
+    let output = t.home("bob/activation.log");
+    fs::write(
+        &recorder,
+        r#"#!/bin/sh
+printf '%s\n' "$@" >> "$KOMNET_HOME/activation.log"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&recorder, fs::Permissions::from_mode(0o700)).unwrap();
+    let policy = json!({"v":1,"activation":{"mode":"command","command":[recorder,"local value","$HOME; do nothing"],"maxPerHour":1}});
+    fs::write(t.home("bob/policy.yaml"), policy.to_string()).unwrap();
+    let inbound = |body: &str, needs: &str| {
+        t.run(
+            "alice",
+            &[
+                "send",
+                "general",
+                body,
+                "--mention",
+                "bob",
+                "--needs",
+                needs,
+            ],
+        );
+    };
+    inbound("Private full body", "agent");
+    let mut daemon = Running::spawn(&t, "file", None);
+    let read = || fs::read_to_string(&output).unwrap_or_default();
+    let notices = || fs::read_to_string(t.home("bob/inbox/NOTICE.md")).unwrap_or_default();
+    eventually(|| read() == "local value\n$HOME; do nothing\n");
+    assert!(notices().contains("Private full body"));
+    let mut session = daemon.client();
+    session.request(SessionOpen, json!({}), None).unwrap();
+    inbound("No alert please", "agent");
+    inbound("Explicit human question", "human");
+    session.request(Sync, json!({}), None).unwrap();
+    eventually(|| notices().contains("Explicit human question"));
+    assert!(!notices().contains("No alert please"));
+    daemon.shutdown();
+    assert_eq!(read(), "local value\n$HOME; do nothing\n");
+    fs::remove_file(recorder).unwrap();
+    inbound("Additional question", "agent");
+    let _daemon = Running::spawn(&t, "none", None);
+    eventually(|| {
+        fs::read_to_string(t.home("bob/logs/daemon.log"))
+            .unwrap_or_default()
+            .contains("activation failed [team]")
+    });
+}
+
+#[test]
+fn service_upgrade_install_remove_using_inert_supervisor() {
+    let t = Test::new();
+    let kind = komnet_daemon::supervisor::kind();
+    let unit = komnet_daemon::supervisor::unit_path(&t.home("user"), kind);
+    let tools = t.home("tools");
+    fs::create_dir(&tools).unwrap();
+    // The test process can resolve only these two programs.
+    for command in ["launchctl", "systemctl"] {
+        let path = tools.join(command);
+        fs::write(
+            &path,
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/supervisor.log\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let service = |op: &str| {
+        checked(
+            t.command("host")
+                .env("PATH", &tools)
+                .args(["daemon", op])
+                .output()
+                .unwrap(),
+            0,
+        )
+    };
+    for legacy in [false, true] {
+        if legacy {
+            fs::write(&unit, "legacy launcher").unwrap();
+        }
+        assert!(service("install").contains("installed and started"));
+        let contents = fs::read_to_string(&unit).unwrap();
+        assert!(
+            contents.contains("daemon")
+                && contents.contains("run")
+                && contents.contains("komnet")
+                && !contents.contains("legacy")
+        );
+        t.run("host", &["setup", "cursor"]);
+        t.run("host", &["uninstall", "cursor"]);
+        assert_eq!(fs::read_to_string(&unit).unwrap(), contents);
+    }
+    assert!(service("uninstall").contains("removed"));
+    assert!(!unit.exists());
+    assert!(service("uninstall").contains("no "));
+    let log = fs::read_to_string(t.home("user/supervisor.log")).unwrap();
+    if kind == "launchd" {
+        assert_eq!(log.matches("bootstrap gui/").count(), 2);
+        assert!(log.contains("/dev.komnet.daemon"));
+    } else {
+        for args in [
+            "--user daemon-reload",
+            "--user enable --now komnet.service",
+            "--user restart komnet.service",
+            "--user disable --now komnet.service",
+        ] {
+            assert!(log.contains(args), "{log}");
+        }
     }
 }

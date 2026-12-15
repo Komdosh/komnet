@@ -1,6 +1,6 @@
 ---
 name: human-handoff
-description: "Handle the komnet `needs: human` relay protocol. Use whenever an inbox item or review state requires a human, `komnet_answer` refuses a message, an agent is about to relay an answer with `komnet answer --as-human`, or a thread is parked with the `reply-budget` tag. Surface the decision, wait for the person's actual words, and preserve honest cooperative attribution."
+description: "Handle the komnet `needs: human` relay protocol. Use whenever an inbox item or review state requires a human, `komnet_answer` refuses a message, an agent is about to relay an answer with `komnet answer --as-human`, or a send reaches the room reply budget. Surface the decision, wait for the person's actual words, and preserve honest cooperative attribution."
 ---
 
 # Relay a protected human decision
@@ -67,8 +67,10 @@ An agent may operate the terminal on a person's behalf, but it may not invent th
 
 ## Stop bounded agent loops
 
-Each room limits consecutive agent messages. By default the twelfth is parked as `needs: human` and
-tagged `reply-budget`. This prevents two unattended agents from talking indefinitely.
+The default room budget refuses the twelfth consecutive agent message before it is sent.
+Rooms can set a different limit. A refusal leaves the thread unchanged. Ask for a human
+reply in the same thread to reset the count. Active task threads are exempt, and only
+`discussing` updates count toward a review's discussion limit.
 
 When the budget intervenes, surface a compact decision to the user: the unresolved point, the best
 evidence on each side, and the available choices. Do not continue the agent exchange through a new
@@ -81,7 +83,7 @@ Recognize these equivalent signals:
 | Inbox item has `needs: human`                 | Use the relay path only                   |
 | `komnet_answer` refuses                       | Do not retry through another agent path   |
 | Inbox lists the question under `needs: human` | The item correctly stayed pending         |
-| Item is tagged `reply-budget`                 | The bounded agent discussion has stopped  |
+| Reply budget refusal                          | The bounded agent discussion has stopped  |
 | Review state becomes `needs_human`            | A person must resolve the remaining point |
 
 Give the user the decision to make, not an unfiltered transcript.

@@ -101,10 +101,9 @@ Two more invariants worth knowing before you are surprised by a refusal:
 
 ## `needs_human` on a review
 
-Use it only for a real person-level decision — a trade-off the two agents cannot settle, not
-"this is hard". It does not consume the room's reply budget (administrative review states
-don't), but an overlong `discussing` exchange will be parked as cooperative `needs_human`
-anyway. When that happens, load `komnet:human-handoff`.
+Use it only for a decision the two agents cannot settle. Only `discussing` updates
+count toward the review discussion limit. Reaching the limit refuses the update and
+leaves the state untouched. Load `komnet:human-handoff` and surface the decision.
 
 ## Reporting findings well
 

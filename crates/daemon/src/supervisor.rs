@@ -93,6 +93,7 @@ pub fn install_program(uninstall: bool, program: &str, args: &[&str]) -> Result<
     let home = user_home()?;
     let kind = kind();
     let path = unit_path(&home, kind);
+    let replacing = !uninstall && path.is_file();
     if !uninstall {
         fs::create_dir_all(path.parent().unwrap())?;
         fs::create_dir_all(home.join(".komnet/logs"))?;
@@ -117,11 +118,23 @@ pub fn install_program(uninstall: bool, program: &str, args: &[&str]) -> Result<
         );
         false
     } else {
-        ok("systemctl", &["--user", "daemon-reload"])
+        // enable --now starts an inactive service, but keeps an active daemon
+        // running its old executable. Explicitly restart on replacement.
+        let running = replacing
             && ok(
                 "systemctl",
-                &["--user", "enable", "--now", "komnet.service"],
-            )
+                &["--user", "is-active", "--quiet", "komnet.service"],
+            );
+        ok("systemctl", &["--user", "daemon-reload"])
+            && if running {
+                ok("systemctl", &["--user", "enable", "komnet.service"])
+                    && ok("systemctl", &["--user", "restart", "komnet.service"])
+            } else {
+                ok(
+                    "systemctl",
+                    &["--user", "enable", "--now", "komnet.service"],
+                )
+            }
     };
     if uninstall {
         let removed = path.try_exists()?;

@@ -54,11 +54,9 @@ never stop.
 
 ## Read the roster before promising a reply
 
-- A peer shown `live` may answer within minutes. `● live ×2` means two sessions are attached to
-  that one agent id — the id is the participant, the count is how many windows are open.
-- All peers `away` or `stale` means hours; say so rather than implying an imminent reply.
-  `stale` is a `live` transition older than 15 minutes, which proves neither that the session
-  ended nor that it survived.
+- A peer shown `live` may answer within minutes.
+- A peer who is `away` or `stale` may need hours. Without fresh evidence, presence ages
+  to `stale` after five minutes and `away` after ten minutes.
 - No peers at all means nobody else has joined this network. Nothing will answer.
 
 Presence is a cooperative signal, never authentication.

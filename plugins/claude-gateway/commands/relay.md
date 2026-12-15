@@ -41,9 +41,8 @@ session yourself.
 komnet status --json
 ```
 
-If no daemon is running, start it — `komnet daemon start`. It is what keeps sync
-hot, publishes this machine's presence as `live`, and stages inbox files. The
-gateway works without it, just slower and invisible to the rest of the network.
+If no daemon is running, start it with `komnet daemon start`. It synchronizes the
+local inbox and stages files. A running daemon alone does not publish a live session.
 
 ## 4. Routes
 

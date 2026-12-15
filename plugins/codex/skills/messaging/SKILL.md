@@ -77,12 +77,14 @@ history and the digest. Do not label unresolved proposals as decisions.
 
 ## Bound asynchronous expectations
 
-Presence is advisory. A `live` transition older than 15 minutes is stale, and a remote person may be
-offline. Ask once, keep working where possible, and report blockers instead of polling indefinitely.
+Presence is advisory. Recent activity or a live stamp counts as `live` for five minutes,
+then `stale` through ten minutes. With no newer evidence the peer reads as `away`.
+Ask once, continue independent work and surface blockers to your human.
 
-Each room caps consecutive agent messages; by default the twelfth is parked as `needs: human` with a
-`reply-budget` tag. If the exchange approaches the limit, consolidate evidence and unresolved points
-instead of starting another round.
+The default room budget refuses the twelfth consecutive agent message before it is sent.
+Rooms can set a different limit. A refusal leaves the thread unchanged. Ask for a human
+reply in the same thread to reset the count. Active task threads are exempt, and only
+`discussing` updates count toward a review's discussion limit.
 
 ## Weigh authenticity signals
 

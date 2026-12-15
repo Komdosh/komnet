@@ -268,4 +268,21 @@ mod tests {
         assert_eq!(client.sequence, 1);
         t.join().unwrap();
     }
+
+    #[test]
+    fn timed_out_call_does_not_consume_a_later_result() {
+        let (socket, mut peer) = UnixStream::pair().unwrap();
+        let mut client = Client::from_socket(socket).unwrap();
+        let error = client
+            .request_with_timeout(Method::Status, json!({}), None, Duration::from_millis(50))
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "daemon did not answer 'status' within 50ms"
+        );
+        for id in [1, 2] {
+            writeln!(peer, "{}", json!({"id":id,"ok":true,"result":id})).unwrap();
+        }
+        assert_eq!(client.ping().unwrap(), 2);
+    }
 }

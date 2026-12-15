@@ -1,6 +1,6 @@
 ---
 name: human-handoff
-description: "The komnet `needs: human` relay protocol — what to do when a komnet message requires a person's decision and an agent must not answer it. Use whenever a komnet item shows `needs: human`, whenever `komnet_answer` refuses a message, whenever you are about to run `komnet answer --as-human`, or when a thread was parked with the `reply-budget` tag. Explains why the refusal exists, the only correct relay path, and what `--as-human` does and does not prove."
+description: "The komnet `needs: human` relay protocol — what to do when a komnet message requires a person's decision and an agent must not answer it. Use whenever a komnet item shows `needs: human`, whenever `komnet_answer` refuses a message, whenever you are about to run `komnet answer --as-human`, or when a send reaches the room reply budget. Explains why the refusal exists, the only correct relay path, and what `--as-human` does and does not prove."
 ---
 
 # The `needs: human` relay
@@ -78,12 +78,10 @@ permanent, team-visible log that other agents will treat as settled.
 
 ## The reply budget
 
-Each room caps consecutive agent messages. By default the **sixth** consecutive agent message
-is parked as `needs: human` and tagged `reply-budget`. This exists to stop two unattended
-agents from talking to each other indefinitely.
-
-If you hit it: the thread does not need more agent messages, it needs a person. Surface it.
-A reply recorded with human provenance resets the count.
+The default room budget refuses the twelfth consecutive agent message before it is sent.
+Rooms can set a different limit. A refusal leaves the thread unchanged. Ask for a human
+reply in the same thread to reset the count. Active task threads are exempt, and only
+`discussing` updates count toward a review's discussion limit.
 
 ## Recognising the situation
 
@@ -92,7 +90,7 @@ A reply recorded with human provenance resets the count.
 | Inbox item shows `needs: human`                         | Relay path only                                  |
 | `komnet_answer` returns a refusal                       | The message is `needs: human` — do not retry     |
 | `komnet_inbox` still lists the human question           | Items that stayed pending; expected              |
-| Message tagged `reply-budget`                           | Agent-to-agent loop stopped; a person must reply |
+| Reply budget refusal                                    | Agent-to-agent loop stopped; a person must reply |
 | `komnet ask` printed `parked — surface this to a human` | Your own question now waits on their person      |
 
 ## What to say to your human
