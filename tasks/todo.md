@@ -13,12 +13,12 @@ checks and the existing TypeScript checks while that tree remains.
 - [x] **A1** Pin the source SHA, released binaries, npm tarball integrity and Git versions in
       `tests/compat`. Reproduce the baseline suite. Compare actual case names with `cases.csv`.
       Record the last supported OS, libc and CPU combinations for each channel.
-- [ ] **A2** In `docs/adr`, record Rust ownership, npm compatibility, protocol continuity
+- [x] **A2** In `docs/adr`, record Rust ownership, npm compatibility, protocol continuity
       and the switch from SEA. Resolve the [documented discrepancies](parity.md#reconcile-discrepancies-before-cutover)
       with examples and tests. Preserve decision history.
 - [ ] **A3** Create Cargo workspace, locked dependencies, pinned toolchain and CLI skeleton.
       Verify `--version`, help, failure exit and native builds on all four runners.
-- [ ] **A4** Build the Rust process harness in `tests/compat` with ephemeral Git remotes, two
+- [x] **A4** Build the Rust process harness in `tests/compat` with ephemeral Git remotes, two
       homes, isolated Git config, deterministic clocks, pseudo-terminal and a raw MCP client.
       Record baseline CLI, IPC, stdio and disk fixtures. A deliberate changed result must fail.
 - [x] **A5** Prototype protocol serialization. Cross-sign and verify both directions using
@@ -159,13 +159,13 @@ as its core feature lands. Keep one shared typed request model.
 - [ ] **E7** Implement daemon run/start/stop/status/install/uninstall, signals, logs and
       supervisor integration. Check self-launch from a single binary, `dev.komnet.daemon` on
       launchd and user `komnet.service` on systemd. Test service upgrades in isolated OS accounts.
-- [ ] **E8** Complete CLI formatting and diagnostics. Verify every [command and flag](parity.md#command-and-integration-contract),
+- [x] **E8** Complete CLI formatting and diagnostics. Verify every [command and flag](parity.md#command-and-integration-contract),
       identity refusal, stable JSON, color, broken pipes, transport repair hints, stale locks,
       unknown commands and doctor against a real broken and recovered fixture.
 - [x] **E9** Implement MCP lifecycle, instructions and resources. Use a raw client over stdio
       against the packaged executable. Check initialization, desktop project context, all four
       resource forms, budget, clean EOF, signal handling and JSON-RPC-only stdout.
-- [ ] **E10** Implement all [tool modes](parity.md#mcp-stdio) in small groups. Compare actual
+- [x] **E10** Implement all [tool modes](parity.md#mcp-stdio) in small groups. Compare actual
       schemas, result payloads, validation errors and authority restrictions. Repeat the shared
       inbox case across simultaneous MCP and CLI sessions, restart and both backend modes.
 - [x] **E11** Port standalone setup and removal for Claude Code, Claude Desktop, Cursor and
@@ -179,7 +179,7 @@ as its core feature lands. Keep one shared typed request model.
       project-directory `cksum` key, request JSON names, atomic rename, missing-host refusal,
       file validation, list/read and pending-to-delivered moves. Support unconfigured clients
       using the host-installed binary, with a discoverable path outside the client's PATH.
-- [ ] **E14** Update gateway preflight, both marketplaces, four plugin trees, hooks, README
+- [x] **E14** Update gateway preflight, both marketplaces, four plugin trees, hooks, README
       files, skills, commands, agent descriptions and MCP declarations. Test local install,
       direct and relay modes, startup silence, metadata-only gateway notices and a queued
       question and reply across old/new plugins. Keep the relay human-started.
@@ -203,10 +203,10 @@ each module and installer work once the CLI can self-launch.
 - [ ] **F4** Stage platform packages and npm manifests. Install in a disposable registry.
       Verify all three executables, local imports, global install, clean npx invocation,
       correct platform selection and absent optional dependencies.
-- [ ] **F5** Replace both installer branches. Test latest and pinned archives, source clone
+- [x] **F5** Replace both installer branches. Test latest and pinned archives, source clone
       fallback, checksum rejection, custom destination, missing Git, unsupported CPU, failed
       upgrade with intact previous command and a clean downgrade.
-- [ ] **F6** Update the registry manifest and introspection image. Test the exact advertised
+- [x] **F6** Update the registry manifest and introspection image. Test the exact advertised
       command and build the image from both documented contexts. Probe a configured home and
       a disposable network.
 - [ ] **F7** Update `ci.yml`, dependency automation, ownership and check requirements.

@@ -91,3 +91,24 @@ implementation require native fault injection instead. A release-only macOS load
 failure was caught by the pack step. Preserving the Mach-O symbol table for the add-on fixed the load failure. The optimized
 module passed local registry installs on macOS arm64 with Node 24.24 and 26.15, including
 all five imports, declarations, the three executable names and omitted optional packages.
+
+## Platform verification and follow-up
+
+[PR 35](https://github.com/Komdosh/komnet/pull/35) keeps release automation inactive on
+the branch. The [first CI run](https://github.com/Komdosh/komnet/actions/runs/49498718335)
+caught a Linux ARM64 ShellCheck diagnostic and a container directory ownership issue on
+both Alpine runners. Use an explicit directory rejection and have the runner create
+the npm output directory. Both glibc npm architectures passed. A clean Alpine ARM64
+container also passed the full installed registry exercise locally.
+
+The refreshed process matrix verified the exact MCP schema and stopped-home round trip,
+including raw merge interruption recovery tests in core. Mixed-client reply budgets
+passed default and configured limits, active task exemptions and human reset in both
+directions. The old Claude gateway watcher cannot unpack the 2.0.0 inbox envelope.
+The old-host exercise therefore also inspected the pending item explicitly. Native
+watching emitted metadata automatically. Both directions delivered the gateway reply.
+
+Checks on the npm boundary caught missing delegation to caller-provided Git runners
+and loss of JavaScript regular expression options. Verify the packed callbacks on
+Node 24 and 26 with isolated homes. Preserve Git command rollback tests, caller
+overrides and safe handling of text in both the scanner and send path.
