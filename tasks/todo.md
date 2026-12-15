@@ -242,7 +242,7 @@ metadata from a single SHA. Record the results and measured differences.
       design pages, ADR index, package READMEs and examples. Replace stale commands, verify
       links and supported platforms, preserve historical records and write the upgrade,
       rollback and restart notes under `[Unreleased]`.
-- [ ] **G6** In a new clone with empty build caches run the Rust-only native gate, full
+- [x] **G6** In a new clone with empty build caches run the Rust-only native gate, full
       compatibility suite, mixed-version matrix, npm consumers, plugin tests and release dry
       run. Rehearse the same-home downgrade before changing the default branch.
 - [ ] **G7** Land the tested cutover under the release hold. Check main, manual version and

@@ -44,6 +44,8 @@ alternatives rejected and why.
 packages. For an existing installation, follow [Upgrade and rollback](design/10-distribution.md#upgrade-and-rollback)
 before switching executables. Developers can start with the [contribution guide](../CONTRIBUTING.md)
 and [ADR 0027](adr/0027-rust-native-runtime.md).
+The [Rust migration plan](../tasks/plan.md) and [verification record](../tasks/progress.md)
+track compatibility, upgrades and the release process.
 
 ---
 
