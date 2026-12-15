@@ -412,3 +412,105 @@ exec git "$@"
     );
     Ok(())
 }
+
+pub(super) fn budget(left: &Path, right: &Path) -> Result<()> {
+    let Pair { a, b, _root } = Pair::new(left, right)?;
+    let tree = a.dir().join("net");
+    let path = "rooms/safety/room.yaml";
+    a.git(&tree, &["pull", "--ff-only", "origin", "main"])?;
+    let mut room: V = serde_yaml::from_str(&fs::read_to_string(tree.join(path))?)?;
+    ensure!(room["policy"]["reply_budget"] == 12, "wrong room default");
+    room["policy"]["reply_budget"] = json!(3);
+    fs::write(tree.join(path), serde_yaml::to_string(&room)?)?;
+    a.git(&tree, &["commit", "-m", "fixture budget", "--", path])?;
+    a.git(&tree, &["push", "origin", "main:main"])?;
+    let req = a.json(&[
+        "review",
+        "request",
+        "safety",
+        "Assess the change.",
+        "--reviewer",
+        "bob",
+        "--repo",
+        "github.com/example/demo",
+        "--base",
+        &"1".repeat(40),
+        "--head",
+        &"2".repeat(40),
+    ])?;
+    let review = field(&req["review"], "id")?;
+    for (client, state, text) in [
+        (&b, "reported", "Ordering needs a decision."),
+        (&a, "discussing", "Shall we sort?"),
+        (&b, "discussing", "Ascending by ID."),
+    ] {
+        client.sync()?;
+        client.checked(&["review", "update", "safety", review, state, text])?;
+    }
+    let head = a.remote(&["rev-parse", "room/safety"])?;
+    for client in [&a, &b] {
+        client.sync()?;
+        let err = client.fail(
+            &[
+                "review",
+                "update",
+                "safety",
+                review,
+                "discussing",
+                "One too many.",
+            ],
+            1,
+        )?;
+        ensure!(
+            err.contains("reply budget"),
+            "did not locally refuse: {err}"
+        );
+        ensure!(
+            client.remote(&["rev-parse", "room/safety"])? == head,
+            "refusal wrote to the network"
+        );
+        let list = client.json(&["review", "list", "safety"])?;
+        ensure!(
+            list[0]["review"]["state"] == "discussing",
+            "unintended escalation"
+        );
+    }
+    let task = a.json(&[
+        "task",
+        "create",
+        "safety",
+        "An active task.",
+        "--target",
+        "bob",
+        "--title",
+        "Keep context",
+    ])?;
+    let mut id = field(&task, "id")?.to_owned();
+    for client in [&b, &a, &b] {
+        client.sync()?;
+        let message = client.json(&["send", "safety", "Task reply", "--reply-to", &id])?;
+        ensure!(
+            message["thread"] == task["thread"],
+            "active task thread drift"
+        );
+        id = field(&message, "id")?.to_owned();
+    }
+    let ordinary = a.json(&["ask", "safety", "Which order?", "--mention", "bob"])?;
+    b.sync()?;
+    let answer = b.json(&["answer", field(&ordinary, "id")?, "Descending"])?;
+    let id = field(&answer, "id")?;
+    a.sync()?;
+    let err = a.fail(&["send", "safety", "Beyond budget", "--reply-to", id], 1)?;
+    ensure!(
+        err.contains("reply budget"),
+        "missing ordinary budget refusal"
+    );
+    streams::relay(&a, id)?;
+    b.sync()?;
+    let resumed = b.json(&["send", "safety", "Resumed", "--reply-to", id])?;
+    ensure!(
+        resumed["thread"] == ordinary["thread"] && resumed["needs"] == "none",
+        "human reply did not reset the same thread"
+    );
+    Ok(())
+}

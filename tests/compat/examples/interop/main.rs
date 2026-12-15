@@ -350,6 +350,12 @@ fn main() -> Result<()> {
         recovery::resume(left, right)?;
         println!("{name} interrupted seal recovery passed");
     }
+    if filter.as_deref().is_none_or(|f| f == "budget") {
+        selected += 1;
+        recovery::budget(&old, &candidate)?;
+        recovery::budget(&candidate, &old)?;
+        println!("Mixed reply budgets, active tasks and human reset passed");
+    }
     if filter.as_deref().is_none_or(|f| f == "upgrade") {
         selected += 1;
         recovery::upgrade(&old, &candidate)?;
