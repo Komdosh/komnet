@@ -77,3 +77,10 @@ Ongoing costs:
 | Bun/Deno `compile`           | Good output, but means targeting a second runtime's APIs and replacing `node:sqlite`.                                                                       |
 | OS packages as primary       | Per-distro packaging work, slow updates, poor coverage. Homebrew is worth having as a convenience only.                                                     |
 | Clone-and-build for everyone | Requires Node and pnpm — the original problem. Right for contributors, wrong as the default.                                                                |
+
+## Amendment for the Rust migration
+
+[ADR 0027](0027-rust-native-runtime.md) keeps the single executable and replaces
+the embedded Node runtime with native Rust and bundled SQLite at cutover. npm
+consumers use the same Rust libraries through separately packaged bindings.
+The legacy installer remains the reference for rollback.

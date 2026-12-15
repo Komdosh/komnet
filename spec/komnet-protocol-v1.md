@@ -267,9 +267,9 @@ the first valid child in protocol order (§13), MUST retain and surface losing e
 conflicts, and MUST remain able to append to the deterministic valid chain.
 
 The room reply budget applies to consecutive `discussing` events for one review, not to
-`requested`, `claimed`, `reviewing`, or `reported` administration. The final permitted event
-is rewritten as `needs_human` and tagged `reply-budget`. This is cooperative loop control,
-not strict enforcement (§4.3).
+`requested`, `claimed`, `reviewing`, or `reported` administration. A client following [ADR 0027](../docs/adr/0027-rust-native-runtime.md) refuses
+the send locally when it would reach the budget. A participant may explicitly request
+a human decision. Human attribution resets the consecutive count (§4.3).
 
 ### 4.5 Collaborative task events
 
