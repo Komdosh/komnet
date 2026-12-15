@@ -78,6 +78,7 @@ fn start(work: impl FnOnce(&Gate) -> Result<V> + Send + 'static) -> Result<V> {
     let (tx, resume) = mpsc::channel();
     let id = wire::ulid();
     let key = id.clone();
+    let runner = transport::take_git_runner();
     thread::Builder::new()
         .name("sealer".into())
         .spawn(move || {
@@ -86,7 +87,10 @@ fn start(work: impl FnOnce(&Gate) -> Result<V> + Send + 'static) -> Result<V> {
                 resume,
                 logs: RefCell::default(),
             };
-            let result = work(&gate);
+            let result = match runner {
+                Some(runner) => transport::with_git_runner(runner, || work(&gate)),
+                None => work(&gate),
+            };
             let _ = gate.events.send(Event::Done(result, gate.logs.take()));
             JOBS.lock().unwrap().remove(&key);
         })?;

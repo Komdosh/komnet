@@ -7,6 +7,7 @@ mod documents;
 mod network;
 
 pub use state::State;
+pub use transport::with_git_runner;
 
 fn arg(v: &[V], i: usize) -> &V {
     v.get(i).unwrap_or(&V::Null)

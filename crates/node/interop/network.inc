@@ -1,3 +1,12 @@
+async function invokeNetwork(runner, name, ...args) {
+  if (!runner) return invoke(name, ...args);
+  return unwrap(await native.invokeNetwork(name, JSON.stringify(args), async request => {
+    const {args, options} = JSON.parse(request);
+    try { return JSON.stringify(await runner.run(args, options)); }
+    catch (error) { return JSON.stringify({error:error.message ?? String(error)}); }
+  }));
+}
+
 export class Network {
   #closed = false;
   constructor(layout, config, identity, runner) {
@@ -10,7 +19,7 @@ export class Network {
   }
   static open(...args) { return new Network(...args); }
   static async init({ layout, networkId, remote, identity, runner }) {
-    const result = await invoke('network.init', { root: layout.root, config: { id: networkId, remote }, identity }, []);
+    const result = await invokeNetwork(runner, 'network.init', { root: layout.root, config: { id: networkId, remote }, identity }, []);
     return { createdNetwork: result.createdNetwork, network: this.open(layout, result.config, result.identity, runner) };
   }
   #context() {
@@ -18,7 +27,7 @@ export class Network {
     return { root: this.layout.root, config: this.config, identity: this.identity };
   }
   async #request(method, args) {
-    try { return await invoke('network.' + method, this.#context(), args); }
+    try { return await invokeNetwork(this.repo.runner, 'network.' + method, this.#context(), args); }
     catch (error) { throw asCoreError(error); }
   }
   get id() { return this.config.id; }

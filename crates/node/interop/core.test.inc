@@ -16,17 +16,31 @@ try {
   assert.throws(() => core.parseLocalPolicy('approvals: {inboundWork: invalid}', 'p.yaml'), /inboundWork/);
   const remote = join(root, 'transport.git');
   await core.Repo.initBare(remote);
-  async function connect(id) {
+  const commands=[];
+  class ObservedRunner extends core.GitRunner {
+    async run(args, options) {
+      commands.push({args,cwd:options.cwd});
+      return super.run(args,options);
+    }
+  }
+  const runner = new ObservedRunner();
+  async function connect(id, runner) {
     const layout = new core.Layout(join(root,id));
     const identity = core.defaultIdentity({id, machine:{id:'shared',label:'shared'}});
-    const result = await core.Network.init({layout, networkId:'team',remote,identity});
+    const result = await core.Network.init({layout, networkId:'team',remote,identity,runner});
     open.push(result.network);
     return result;
   }
-  const { network:a,createdNetwork }=await connect('alice');
+  const { network:a,createdNetwork }=await connect('alice',runner);
+  assert.equal(a.repo.runner,runner);
+  assert.ok(commands.some(c=>c.args.includes('push')), 'init uses supplied GitRunner');
+  commands.length=0;
   assert.equal(createdNetwork,true);
   await a.createRoom('work');
+  assert.ok(commands.some(c=>c.args.includes('commit')), 'network uses supplied GitRunner');
+  commands.length=0;
   const {network:b}=await connect('bob');
+  assert.equal(commands.length,0, 'runner is scoped to one network');
   assert.throws(()=>b.inbox({room:'work'}),core.NotSubscribedError);
   await b.joinRoom('work');
   await a.sync();

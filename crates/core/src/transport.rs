@@ -229,6 +229,28 @@ fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<std::io::Re
         Ok(bytes)
     })
 }
+// The public library accepts an asynchronous GitRunner per Network. Each
+// blocking operation owns its callback, including on pooled worker threads.
+pub(crate) type GitCallback = Box<dyn Fn(&Path, &[&str], u64) -> Result<String> + Send>;
+thread_local! {
+    static RUNNER: std::cell::RefCell<Option<GitCallback>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn take_git_runner() -> Option<GitCallback> {
+    RUNNER.take()
+}
+
+pub fn with_git_runner<T>(runner: GitCallback, perform: impl FnOnce() -> T) -> T {
+    struct Restore(Option<GitCallback>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            RUNNER.replace(self.0.take());
+        }
+    }
+    let _scope = Restore(RUNNER.replace(Some(runner)));
+    perform()
+}
+
 fn run(cwd: &Path, args: &[&str]) -> Result<String> {
     let timeout = if matches!(
         args.first(),
@@ -238,6 +260,13 @@ fn run(cwd: &Path, args: &[&str]) -> Result<String> {
     } else {
         30
     };
+    if let Some(result) = RUNNER.with_borrow(|runner| {
+        runner
+            .as_ref()
+            .map(|callback| callback(cwd, args, timeout * 1000))
+    }) {
+        return result;
+    }
     execute(
         git_path()?,
         cwd,

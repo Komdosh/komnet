@@ -205,32 +205,34 @@ export class Repo {
 
 export class Sealer {
   #options;
+  #runner;
   #log;
   #exclusive;
   constructor({repo, layout, networkId, agentId, remote, log, exclusive}) {
+    this.#runner = repo.runner;
     this.#options = {gitDir:repo.gitDir, home:layout.root, networkId, agentId, remote};
     this.#log = log;
     this.#exclusive = exclusive ?? (log ? step =>
       FileLock.withLock(layout.networkDir(networkId) + "/lock", step, {timeoutMs:600000}) : undefined);
   }
-  decide(...args) {return invoke("git.sealer.decide", this.#options, ...args);}
-  hasPendingTransaction(...args) {return invoke("git.sealer.hasPendingTransaction", this.#options, ...args);}
+  decide(...args) {return invokeNetwork(this.#runner, "git.sealer.decide", this.#options, ...args);}
+  hasPendingTransaction(...args) {return invokeNetwork(this.#runner, "git.sealer.hasPendingTransaction", this.#options, ...args);}
   async seal(...args) {
-    if (!this.#exclusive) return invoke("git.sealer.seal", this.#options, ...args);
-    let event = await invoke("git.sealer.begin", this.#options, ...args);
+    if (!this.#exclusive) return invokeNetwork(this.#runner, "git.sealer.seal", this.#options, ...args);
+    let event = await invokeNetwork(this.#runner, "git.sealer.begin", this.#options, ...args);
     const logs = () => {for (const line of event.logs) this.#log?.(line);};
     while (event.job) {
       const job = event.job;
       try {
         logs();
         await this.#exclusive(async () => {
-          event = await invoke("git.sealer.resume", job);
+          event = await invokeNetwork(this.#runner, "git.sealer.resume", job);
           logs();
         });
         if (!event.release) throw new Error("Sealer exclusive did not run its step");
-        event = await invoke("git.sealer.resume", job);
+        event = await invokeNetwork(this.#runner, "git.sealer.resume", job);
       } catch (error) {
-        await invoke("git.sealer.cancel", job);
+        await invokeNetwork(this.#runner, "git.sealer.cancel", job);
         throw error;
       }
     }

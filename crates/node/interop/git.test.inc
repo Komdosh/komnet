@@ -160,6 +160,12 @@ try {
   await store.writeMessage(newMessage("last\n"));
   await repo.commitAll(room,"last");
   await repo.pushWithRetry(room,branch);
+  const sealerCalls=[];
+  const run = runner.run.bind(runner);
+  runner.run = async (args,opts) => {
+    sealerCalls.push(args[0]);
+    return run(args,opts);
+  };
   let gates=0;
   const sealer = new Sealer({
     layout,repo,networkId:"team",agentId:"author",remote,
@@ -173,6 +179,7 @@ try {
   equal(await sealer.hasPendingTransaction("work"),false);
   equal((await sealer.seal("work",policy)).sealed,1);
   ok(gates>1);
+  ok(sealerCalls.includes("push"),"custom runner must reach the exclusive worker");
   equal((await store.readAll()).length,1);
 } finally {
   await rm(root,{recursive:true,force:true});
