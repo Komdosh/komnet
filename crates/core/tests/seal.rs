@@ -19,6 +19,7 @@ const TX: &str = "rooms/safety/.seal/transaction.json";
 const WRAPPER: &str = r#"#!/bin/sh
 set -eu
 fail() { echo "$1" >&2; exit 1; }
+if [ -f "$HOME/git-calls" ]; then echo "$*" >> "$HOME/git-calls"; fi
 case " $* " in
   *" fetch "*)
     if [ -f "$HOME/audit" ] && [ -e "$HOME/seal-agent/networks/acme/lock" ]; then
@@ -550,6 +551,24 @@ fn sealed(run: impl FnOnce(Fixture, Vec<V>, V)) {
         assert_eq!(result["kept"], 3);
         assert!(result.get("skipped").is_none());
         run(f, before, result);
+    });
+}
+#[test]
+fn seal_matching_heads_skips_redundant_history_walks() {
+    isolated(1, |f| {
+        f.four();
+        f.flag("git-calls");
+        assert_eq!(f.run("seal")["sealed"], 3);
+        let calls = fs::read_to_string(f.root.join("git-calls")).unwrap();
+        let count = |needle: &str| calls.lines().filter(|line| line.contains(needle)).count();
+        assert_eq!(count(" push "), 7);
+        assert_eq!(
+            count(" merge-base --is-ancestor refs/remotes/origin/room/safety HEAD"),
+            0
+        );
+        assert_eq!(count(" merge-base --is-ancestor "), 3);
+        assert!(f.files(BRANCH, TX).is_empty());
+        assert!(f.files(BRANCH, LOCK).is_empty());
     });
 }
 #[test]

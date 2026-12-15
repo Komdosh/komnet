@@ -8,7 +8,12 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
-Nothing yet.
+### Performance
+
+- MCP sessions publish the environment and bound project role together before
+  waking background sync, reducing the delay before the first tool call.
+- Sealing fetches the room and record together when both are needed and skips
+  redundant history walks when the local and fetched commits match.
 
 ## [2.1.0] — 2026-12-15
 

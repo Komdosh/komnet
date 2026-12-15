@@ -177,6 +177,69 @@ fn k389_project_role() {
     )
 }
 #[test]
+fn bound_session_updates_role_separately_only_with_legacy_daemon() {
+    use std::os::unix::net::UnixListener;
+    let t = fixture();
+    t.run(
+        "bob",
+        &[
+            "project",
+            "bind",
+            ".",
+            "--network",
+            "team",
+            "--role",
+            "Reviewer",
+        ],
+    );
+    let listener = UnixListener::bind(t.home("bob/daemon.sock")).unwrap();
+    for legacy in [true, false] {
+        std::thread::scope(|scope| {
+            let server = scope.spawn(|| {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut calls = vec![];
+                for line in BufReader::new(socket.try_clone().unwrap()).lines() {
+                    let r = parse(&line.unwrap());
+                    let method = r["method"].as_str().unwrap();
+                    calls.push(method.to_owned());
+                    let result = match method {
+                        "ping" => json!({"agent":"bob"}),
+                        "sessionOpen" => {
+                            assert_eq!(r["params"]["environment"]["client"], "mcp");
+                            assert_eq!(r["params"]["projectRole"], "Reviewer");
+                            if legacy {
+                                json!({"sessions":1})
+                            } else {
+                                json!({"sessions":1,"projectRoleApplied":true})
+                            }
+                        }
+                        "profileUpdate" => {
+                            assert_eq!(r["params"]["input"]["role"], "Reviewer");
+                            json!({})
+                        }
+                        _ => panic!("unexpected request {method}"),
+                    };
+                    writeln!(
+                        socket,
+                        "{}",
+                        json!({"id":r["id"],"ok":true,"result":result})
+                    )
+                    .unwrap();
+                }
+                calls
+            });
+            let mut session = Session::start(&t);
+            session.finish();
+            let expected = if legacy {
+                vec!["ping", "sessionOpen", "profileUpdate"]
+            } else {
+                vec!["ping", "sessionOpen"]
+            };
+            assert_eq!(server.join().unwrap(), expected);
+        });
+    }
+}
+#[test]
 fn k391_readme_counts() {
     let t = fixture();
     let mut c = Session::start(&t);

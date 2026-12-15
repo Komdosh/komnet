@@ -131,9 +131,10 @@ fn run_stdio(
         other => other,
     };
     let environment = json!({"client":"mcp","platform":platform,"architecture":arch});
-    let (mut backend, project) =
-        Connection::open_at(home, network, cwd, direct, true, Some(environment))?;
-    if let Some(p) = &project
+    let (mut backend, project, role_applied) =
+        Connection::open_project_session(home, network, cwd, direct, environment)?;
+    if !role_applied
+        && let Some(p) = &project
         && let Err(e) = backend.call(
             Method::ProfileUpdate,
             json!({"input":{"role":p["role"]}}),

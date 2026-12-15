@@ -515,6 +515,17 @@ pub fn checked_path(tree: &Path, rel: &str) -> Result<PathBuf> {
     Ok(p)
 }
 pub fn commit(tree: &Path, path: &str, data: &str, subject: &str, create: bool) -> Result<String> {
+    commit_file(tree, path, data, subject, create)?;
+    git(tree, &["rev-parse", "HEAD"])
+}
+
+pub(crate) fn commit_file(
+    tree: &Path,
+    path: &str,
+    data: &str,
+    subject: &str,
+    create: bool,
+) -> Result<()> {
     let p = checked_path(tree, path)?;
     if create {
         fs::create_dir_all(p.parent().unwrap())?;
@@ -540,22 +551,27 @@ pub fn commit(tree: &Path, path: &str, data: &str, subject: &str, create: bool) 
         }
         return Err(e);
     }
-    git(tree, &["rev-parse", "HEAD"])
+    Ok(())
 }
 pub fn fetch(store: &Path, branch: &str) -> Result<()> {
-    fetch_for_repo(store, branch, None)
+    fetch_for_repo(store, &[branch], None)
 }
 
-pub(crate) fn fetch_for_repo(store: &Path, branch: &str, remote: Option<&str>) -> Result<()> {
-    let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+pub(crate) fn fetch_for_repo(store: &Path, branches: &[&str], remote: Option<&str>) -> Result<()> {
+    let specs: Vec<_> = branches
+        .iter()
+        .map(|branch| format!("+refs/heads/{branch}:refs/remotes/origin/{branch}"))
+        .collect();
     let operation = remote
-        .map(|remote| json!({"method":"fetch","args":[remote,[spec]]}))
+        .map(|remote| json!({"method":"fetch","args":[remote,specs]}))
         .unwrap_or_default();
-    repo_step(
-        store,
-        &["fetch", "--quiet", "--no-tags", "origin", &spec],
-        &operation,
-    )?;
+    let mut args = vec!["fetch", "--quiet", "--no-tags"];
+    if specs.len() > 1 {
+        args.push("--atomic");
+    }
+    args.push("origin");
+    args.extend(specs.iter().map(String::as_str));
+    repo_step(store, &args, &operation)?;
     Ok(())
 }
 pub fn refresh(tree: &Path, branch: &str) -> Result<()> {

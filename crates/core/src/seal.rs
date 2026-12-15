@@ -225,9 +225,9 @@ impl<'a> Room<'a> {
         })
     }
 
-    fn fetch(&self, branch: &str) -> Result<()> {
+    fn fetch(&self, branches: &[&str]) -> Result<()> {
         let remote = self.net.cfg["networks"][&self.net.id]["remote"].as_str();
-        transport::fetch_for_repo(&self.net.store(), branch, remote)
+        transport::fetch_for_repo(&self.net.store(), branches, remote)
     }
 
     fn lease_expiry(&self) -> Result<String> {
@@ -444,7 +444,7 @@ impl<'a> Room<'a> {
         };
         let paths = tx.paths(self.id)?;
         let (kept, promoted) = if plan.messages.is_empty() {
-            self.fetch("main")?;
+            self.fetch(&["main"])?;
             self.verify_record(&tx)?;
             (plan.kept, tx.decision_ids.len())
         } else {

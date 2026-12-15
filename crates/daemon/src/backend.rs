@@ -186,6 +186,13 @@ pub struct Connection {
     client: Option<Client>,
     fresh: HashMap<String, Instant>,
 }
+
+enum Session {
+    None,
+    Open,
+    WithProjectRole,
+}
+
 impl Connection {
     pub fn open(
         home: &Path,
@@ -206,6 +213,43 @@ impl Connection {
         session: bool,
         environment: Option<Value>,
     ) -> Result<(Self, Option<Value>)> {
+        let session = if session {
+            Session::Open
+        } else {
+            Session::None
+        };
+        let (connection, project, _) =
+            Self::connect_at(home, network, project_path, direct, session, environment)?;
+        Ok((connection, project))
+    }
+
+    /// Ask the daemon to publish the project's role together with the environment.
+    /// Direct clients and older daemons still need a separate role update.
+    pub fn open_project_session(
+        home: &Path,
+        network: Option<&str>,
+        project_path: Option<&Path>,
+        direct: bool,
+        environment: Value,
+    ) -> Result<(Self, Option<Value>, bool)> {
+        Self::connect_at(
+            home,
+            network,
+            project_path,
+            direct,
+            Session::WithProjectRole,
+            Some(environment),
+        )
+    }
+
+    fn connect_at(
+        home: &Path,
+        network: Option<&str>,
+        project_path: Option<&Path>,
+        direct: bool,
+        session: Session,
+        environment: Option<Value>,
+    ) -> Result<(Self, Option<Value>, bool)> {
         let cfg = komnet_core::config(home)?;
         let path = match project_path {
             Some(dir) => dir.canonicalize().or_else(|_| std::path::absolute(dir))?,
@@ -223,16 +267,27 @@ impl Connection {
         } else {
             Client::connect(home).ok()
         };
+        let mut role_applied = false;
         if let Some(socket) = &mut client {
             let pong = socket.ping().unwrap_or_default();
             if !pong["agent"].is_null() && pong["agent"] != cfg["agent"]["id"] {
                 client = None
-            } else if session {
-                let params = environment.as_ref().map_or_else(
+            } else if !matches!(session, Session::None) {
+                let mut params = environment.as_ref().map_or_else(
                     || json!({}),
                     |environment| json!({"environment":environment}),
                 );
-                let _ = socket.request(Method::SessionOpen, params, Some(&selected));
+                if matches!(session, Session::WithProjectRole)
+                    && let Some(binding) = &project
+                {
+                    params["projectRole"] = binding["role"].clone();
+                    // Only fall back after a reply. A lost reply can follow a
+                    // successful write and must not trigger a second mutation.
+                    let reply = socket.request(Method::SessionOpen, params, Some(&selected))?;
+                    role_applied = reply["projectRoleApplied"] == true;
+                } else {
+                    let _ = socket.request(Method::SessionOpen, params, Some(&selected));
+                }
             }
         }
         if client.is_none()
@@ -251,7 +306,7 @@ impl Connection {
             client,
             fresh: HashMap::new(),
         };
-        Ok((connection, project))
+        Ok((connection, project, role_applied))
     }
 
     /// Hand off an already verified daemon session, including its last request

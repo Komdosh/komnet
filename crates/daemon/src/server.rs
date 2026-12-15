@@ -484,7 +484,7 @@ impl Daemon {
             state.last_local = Some(Instant::now());
             if wake {
                 for (id, poll) in &state.loops {
-                    if r.method != Method::Sync || id != network {
+                    if id != network || !matches!(r.method, Method::Sync | Method::SessionOpen) {
                         poll.wake.notify_one()
                     }
                 }
@@ -492,17 +492,24 @@ impl Daemon {
             p
         };
         if r.method == Method::SessionOpen {
-            let sessions = self.register(connection, Some(network));
-            if let Some(environment) = r.params.get("environment")
-                && let Err(e) = self.invoke(
+            // Registration wakes this network's poller. Finish the profile
+            // write first so the handshake doesn't race its own sync for the lock.
+            let mut reply = json!({"sessionLive":true});
+            if let Some(environment) = r.params.get("environment") {
+                let role = r.params.get("projectRole");
+                let input = role.map_or_else(|| json!({}), |role| json!({"role":role}));
+                match self.invoke(
                     network,
                     "profileUpdate",
-                    json!({"input":{},"environment":environment}),
-                )
-            {
-                self.log(&format!("agent profile publish failed: {e}"))
+                    json!({"input":input,"environment":environment}),
+                ) {
+                    Ok(_) if role.is_some() => reply["projectRoleApplied"] = json!(true),
+                    Ok(_) => (),
+                    Err(e) => self.log(&format!("agent profile publish failed: {e}")),
+                }
             }
-            return Ok(json!({"sessionLive":true,"sessions":sessions}));
+            reply["sessions"] = json!(self.register(connection, Some(network)));
+            return Ok(reply);
         }
         if r.method == Method::WaitInbox {
             return komnet_core::Network::open(&self.options.home, Some(network))?
@@ -801,4 +808,60 @@ pub fn run(options: Options) -> Result<()> {
         .enable_all()
         .build()?
         .block_on(serve(options))
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn session_wakes_sync_after_profile_publish() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let record = home.path().join("networks/team/net");
+    fs::create_dir_all(&record)?;
+    fs::write(record.join(".git"), "")?;
+    fs::write(
+        home.path().join("config.yaml"),
+        "agent: {id: alice}\nnetworks: {team: {id: team}}\n",
+    )?;
+    let mut options = Options::new(home.path());
+    // Observe the poll permit directly so the test doesn't depend on scheduling.
+    options.auto_sync = false;
+    let poll = Arc::new(Poll::default());
+    let daemon = Arc::new(Daemon {
+        options,
+        state: Mutex::new(State {
+            sessions: HashMap::new(),
+            loops: HashMap::from([("team".into(), poll.clone())]),
+            last_local: None,
+            session_epoch: 0,
+        }),
+        stop: watch::channel(false).0,
+    });
+    let request = Request {
+        id: 1,
+        method: Method::SessionOpen,
+        network: Some("team".into()),
+        params: json!({"environment":{"client":"mcp","platform":"darwin","architecture":"arm64"},"projectRole":"Reviewer"}),
+    };
+    let during = poll.clone();
+    let (published, observed) = std::sync::mpsc::channel();
+    let reply = komnet_core::api::with_git_runner(
+        Box::new(move |_, args, _, _| {
+            if args[0] == "push" {
+                assert!(
+                    !std::pin::pin!(during.wake.notified()).enable(),
+                    "early sync"
+                );
+                published.send(())?;
+            }
+            Ok(String::new())
+        }),
+        || daemon.dispatch(1, request, &watch::channel(()).1),
+    )?;
+    observed.try_recv()?;
+    assert_eq!(reply["sessions"], 1);
+    assert_eq!(reply["projectRoleApplied"], true);
+    let profile = daemon.invoke("team", "profileGet", json!({}))?;
+    assert_eq!(profile["role"], "Reviewer");
+    assert_eq!(profile["environment"]["client"], "mcp");
+    assert!(std::pin::pin!(poll.wake.notified()).enable());
+    Ok(())
 }

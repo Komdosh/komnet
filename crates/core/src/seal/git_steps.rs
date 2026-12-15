@@ -79,9 +79,15 @@ impl Network {
     }
     fn stage_record<T>(&self, action: impl FnOnce(PathBuf) -> Result<T>) -> Result<T> {
         self.repair_record_stage()?;
-        self.repair_legacy_record()?;
+        let record = self.record();
+        let matching = clean_tracked(&record, "main")?;
+        let base = if let Some(head) = &matching {
+            head.clone()
+        } else {
+            self.repair_legacy_record()?;
+            git(&record, &["rev-parse", "HEAD"])?
+        };
         let stage = self.dir.join("seal-main");
-        let base = git(&self.record(), &["rev-parse", "HEAD"])?;
         git(
             &self.store(),
             &[
@@ -93,7 +99,14 @@ impl Network {
                 &base,
             ],
         )?;
-        let result = action(stage);
+        let result = (|| {
+            if matching.is_none() {
+                // Never rebase a merge that pins the room's full history.
+                let origin = "refs/remotes/origin/main";
+                merge(&stage, origin, &format!("komnet: reconcile {origin}"), &[])?;
+            }
+            action(stage)
+        })();
         let cleaned = self.repair_record_stage();
         let value = result?;
         cleaned?;
@@ -143,34 +156,60 @@ impl Network {
 // All mutation closures are entered under the per-network lock after fetching.
 // On rejection, undo only this unpublished step. An initial fast-forward and
 // earlier queued commits remain reachable, including after a lost push reply.
-fn rollback_on_error<T>(tree: &Path, change: impl FnOnce() -> Result<T>) -> Result<T> {
-    let before = git(tree, &["rev-parse", "HEAD"])?;
+fn rollback_on_error<T>(
+    tree: &Path,
+    before: &str,
+    change: impl FnOnce() -> Result<T>,
+) -> Result<T> {
     match change() {
         Ok(v) => Ok(v),
         Err(error) => {
-            git(tree, &["reset", "--hard", "--quiet", &before])
+            git(tree, &["reset", "--hard", "--quiet", before])
                 .with_context(|| format!("failed to roll back after {error}"))?;
             Err(error)
         }
     }
 }
 
-fn clean_tracked(tree: &Path, branch: &str) -> Result<()> {
-    for (state, action) in [
-        ("rebase-merge", "rebase"),
-        ("rebase-apply", "rebase"),
-        ("MERGE_HEAD", "merge"),
-    ] {
-        let path = git(tree, &["rev-parse", "--git-path", state])?;
-        if tree.join(path).exists() {
-            git(tree, &[action, "--abort"])?;
-        }
+// Return the common commit only when this worktree matches the fetched ref.
+// Inspect HEAD after aborting any interrupted operation, which can move it.
+fn clean_tracked(tree: &Path, branch: &str) -> Result<Option<String>> {
+    let remote = format!("refs/remotes/origin/{branch}^{{commit}}");
+    let info = git(
+        tree,
+        &["rev-parse", "--absolute-git-dir", "--verify", &remote],
+    )?;
+    let (dir, upstream) = info.rsplit_once('\n').context("missing upstream commit")?;
+    let dir = Path::new(dir);
+    if dir.join("rebase-merge").try_exists()? || dir.join("rebase-apply").try_exists()? {
+        git(tree, &["rebase", "--abort"])?;
     }
+    if dir.join("MERGE_HEAD").try_exists()? {
+        git(tree, &["merge", "--abort"])?;
+    }
+    let status = raw(
+        tree,
+        &[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "--no-ahead-behind",
+            "-z",
+            "--untracked-files=no",
+        ],
+    )?;
+    let mut rows = status.split_terminator('\0');
+    let head = rows
+        .next()
+        .and_then(|line| line.strip_prefix("# branch.oid "))
+        .context("missing worktree HEAD")?;
     ensure!(
-        git(tree, &["symbolic-ref", "--short", "HEAD"])? == branch,
+        rows.next()
+            .and_then(|line| line.strip_prefix("# branch.head "))
+            == Some(branch),
         "unexpected transport branch while sealing {branch}"
     );
-    if !git(tree, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
+    if rows.any(|line| !line.starts_with("# ")) {
         git(
             tree,
             &[
@@ -183,7 +222,7 @@ fn clean_tracked(tree: &Path, branch: &str) -> Result<()> {
             ],
         )?;
     }
-    Ok(())
+    Ok((head == upstream).then(|| head.to_owned()))
 }
 
 fn commit_index(tree: &Path, message: &str) -> Result<()> {
@@ -267,10 +306,12 @@ fn merge(record: &Path, revision: &str, subject: &str, controls: &[&str]) -> Res
 }
 
 impl Room<'_> {
-    fn refresh_room(&self) -> Result<exclusive::Step<'_>> {
-        self.fetch(&self.branch)?;
+    fn refresh_room(&self, branches: &[&str]) -> Result<(exclusive::Step<'_>, String)> {
+        self.fetch(branches)?;
         let guard = self.step()?;
-        clean_tracked(&self.tree, &self.branch)?;
+        if let Some(head) = clean_tracked(&self.tree, &self.branch)? {
+            return Ok((guard, head));
+        }
         let count = self.net.repair_seal(self.id)?;
         if count > 0
             && let Some(gate) = self.gate
@@ -281,7 +322,7 @@ impl Room<'_> {
             ));
         }
         refresh(&self.tree, &self.branch)?;
-        Ok(guard)
+        Ok((guard, git(&self.tree, &["rev-parse", "HEAD"])?))
     }
 
     fn remote_lease(&self) -> Result<Option<Lease>> {
@@ -294,19 +335,24 @@ impl Room<'_> {
         {
             return Ok(None);
         }
+        self.read_lease().map(Some)
+    }
+
+    fn read_lease(&self) -> Result<Lease> {
+        let path = &self.lock_path;
         let bytes = git(&self.tree, &["show", &format!("{}:{path}", self.remote)])?;
         let lease: Lease = serde_json::from_str(&bytes).context("malformed seal lock")?;
         ensure!(
             millis(&lease.acquired_at).is_some() && millis(&lease.expires_at).is_some(),
             "malformed seal lock at {path}"
         );
-        Ok(Some(lease))
+        Ok(lease)
     }
 
-    fn write_lease(&self, lease: &Lease, action: &str) -> Result<()> {
-        rollback_on_error(&self.tree, || {
+    fn write_lease(&self, head: &str, lease: &Lease, action: &str) -> Result<()> {
+        rollback_on_error(&self.tree, head, || {
             let data = serde_json::to_string_pretty(lease)? + "\n";
-            commit(
+            transport::commit_file(
                 &self.tree,
                 &self.lock_path,
                 &data,
@@ -319,7 +365,7 @@ impl Room<'_> {
 
     pub(super) fn acquire(&self) -> Result<Option<Lease>> {
         let outcome = retry(3, || {
-            let _guard = self.refresh_room()?;
+            let (_guard, head) = self.refresh_room(&[&self.branch])?;
             if let Some(lock) = self.remote_lease()?
                 && millis(&lock.expires_at).is_some_and(|t| t > Utc::now().timestamp_millis())
             {
@@ -340,7 +386,7 @@ impl Room<'_> {
                 acquired_at: now(),
                 expires_at: self.lease_expiry()?,
             };
-            self.write_lease(&lease, "acquire")?;
+            self.write_lease(&head, &lease, "acquire")?;
             Ok(Some(lease))
         });
         match outcome {
@@ -351,19 +397,19 @@ impl Room<'_> {
 
     pub(super) fn renew(&self, lease: &Lease) -> Result<()> {
         retry(5, || {
-            let _guard = self.refresh_room()?;
+            let (_guard, head) = self.refresh_room(&[&self.branch])?;
             self.require_lease(lease)?;
             let refreshed = Lease {
                 expires_at: self.lease_expiry()?,
                 ..lease.clone()
             };
-            self.write_lease(&refreshed, "renew")
+            self.write_lease(&head, &refreshed, "renew")
         })
     }
 
     pub(super) fn release(&self, lease: &Lease, clear: bool) -> Result<()> {
         retry(5, || {
-            let _guard = self.refresh_room()?;
+            let (_guard, head) = self.refresh_room(&[&self.branch])?;
             let Some(remote) = self.remote_lease()? else {
                 return Ok(());
             };
@@ -375,7 +421,7 @@ impl Room<'_> {
             if clear {
                 paths.push(&self.transaction_path);
             }
-            rollback_on_error(&self.tree, || {
+            rollback_on_error(&self.tree, &head, || {
                 remove_paths(&self.tree, &paths)?;
                 commit_index(
                     &self.tree,
@@ -387,14 +433,14 @@ impl Room<'_> {
     }
 
     pub(super) fn require_lease(&self, lease: &Lease) -> Result<()> {
+        let remote = self
+            .read_lease()
+            .with_context(|| format!("seal lock for {} is no longer valid", self.id))?;
         ensure!(
             lease.token.is_some()
-                && self
-                    .remote_lease()?
-                    .is_some_and(|remote| remote.token == lease.token
-                        && remote.holder == lease.holder
-                        && millis(&remote.expires_at)
-                            .is_some_and(|t| t > Utc::now().timestamp_millis())),
+                && remote.token == lease.token
+                && remote.holder == lease.holder
+                && millis(&remote.expires_at).is_some_and(|t| t > Utc::now().timestamp_millis()),
             "seal lock for {} is no longer valid",
             self.id
         );
@@ -402,9 +448,9 @@ impl Room<'_> {
     }
 
     pub(super) fn publish_plan(&self, tx: &Transaction) -> Result<()> {
-        rollback_on_error(&self.tree, || {
+        rollback_on_error(&self.tree, &tx.source_head, || {
             let data = serde_json::to_string_pretty(tx)? + "\n";
-            commit(
+            transport::commit_file(
                 &self.tree,
                 &self.transaction_path,
                 &data,
@@ -444,15 +490,10 @@ impl Room<'_> {
     ) -> Result<usize> {
         let live_record = self.net.record();
         retry(5, || {
-            self.fetch("main")?;
-            let _guard = self.refresh_room()?;
+            let (_guard, _) = self.refresh_room(&["main", &self.branch])?;
             self.require_lease(lease)?;
             self.require_plan(tx)?;
-            clean_tracked(&live_record, "main")?;
-            let origin = "refs/remotes/origin/main";
             self.net.stage_record(|record| {
-                // Never rebase a merge that pins the room's full history.
-                merge(&record, origin, &format!("komnet: reconcile {origin}"), &[])?;
                 let controls = [self.lock_path.as_str(), self.transaction_path.as_str()];
                 merge(
                     &record,
@@ -513,8 +554,7 @@ impl Room<'_> {
             .collect::<Result<Vec<_>>>()?;
         let paths: Vec<_> = names.iter().map(String::as_str).collect();
         retry(5, || {
-            self.fetch("main")?;
-            let _guard = self.refresh_room()?;
+            let (_guard, head) = self.refresh_room(&["main", &self.branch])?;
             self.require_lease(lease)?;
             self.require_plan(tx)?;
             self.verify_record(tx)?;
@@ -525,7 +565,7 @@ impl Room<'_> {
                 args.extend_from_slice(chunk);
                 git(&self.tree, &args).context("seal source messages changed")?;
             }
-            rollback_on_error(&self.tree, || {
+            rollback_on_error(&self.tree, &head, || {
                 self.require_lease(lease)?;
                 remove_paths(&self.tree, &paths)?;
                 commit_index(
