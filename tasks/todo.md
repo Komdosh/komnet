@@ -245,10 +245,10 @@ metadata from a single SHA. Record the results and measured differences.
 - [x] **G6** In a new clone with empty build caches run the Rust-only native gate, full
       compatibility suite, mixed-version matrix, npm consumers, plugin tests and release dry
       run. Rehearse the same-home downgrade before changing the default branch.
-- [ ] **G7** Land the tested cutover under the release hold. Check main, manual version and
+- [x] **G7** Land the tested cutover under the release hold. Check main, manual version and
       release diff. Use GitHub Actions for the first stable release, then record tagged SHA,
       run URLs, checksums, installs, package versions and registry readback.
-- [ ] **G8** Restore normal auto-release. Verify the next-patch rehearsal using the shipped
+- [x] **G8** Restore normal auto-release. Verify the next-patch rehearsal using the shipped
       workflow revision. Keep a mixed-version canary, deletion guard, post-install smokes and
       changelog/version checks in routine CI.
 

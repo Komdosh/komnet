@@ -153,6 +153,16 @@ pin to the old plugin tag until the matching binary is installed. Exercise both 
    writing, poll until the entry is visible, and start the advertised command. Record all
    channel results together. A skipped channel leaves the release incomplete.
 
+### npm publishing credentials
+
+The 2.1.0 workflow uses the existing `publishing` environment and a direct
+`npm publish --tag staging` with provenance. The tag controls version selection.
+The separate [npm staging workflow](https://docs.npmjs.com/staged-publishing/)
+requires maintainer approval. npm plans to
+[retire direct publication with granular access tokens in January 2027](https://docs.npmjs.com/about-access-tokens/#direct-publishing-is-being-deprecated).
+Before that change, arrange trusted publishing for every package with its owners
+and verify the promotion permissions separately. Preserve the environment gates.
+
 ## 5. First release, recovery and subsequent versions
 
 - Rehearse a manual **2.1.0** in a disposable repository or equivalent isolated Git fixture.

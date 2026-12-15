@@ -29,8 +29,10 @@ the reviewer must also check that the assertions exercise the old behavior.
 
 ## Status
 
-See [the checklist](todo.md) for open gates. The entries below are chronological.
-The latest entry supersedes earlier pending results.
+All 69 [checklist items](todo.md) are complete. [Komnet 2.1.0](https://github.com/Komdosh/komnet/releases/tag/v2.1.0)
+shipped on GitHub, npm and the MCP Registry. See the [publication evidence](#publication-evidence)
+and [next release rehearsal](#next-release-rehearsal). Earlier entries record
+the checks and issues as they occurred.
 
 ## Wire and release checks
 
@@ -300,3 +302,157 @@ The failed run created no release or tag. Use a new dry run from the corrected m
 The fix passed 29 daemon unit tests, 24 CLI daemon tests and all six version
 integration tests on arm64 macOS. The original CLI failure also passed in a
 separate focused run. Independent review found no blocking issue.
+
+## Corrected candidate
+
+[PR 41](https://github.com/Komdosh/komnet/pull/41) added the socket fix and a
+regression that reads the reply seven bytes at a time after the peer has closed.
+The [PR run](https://github.com/Komdosh/komnet/actions/runs/49536972632)
+passed 15/15 jobs at `b91f6e60a98fced36b9841cb8652fcfb6800b031`. GitHub cancelled
+the first Apple Silicon native job before allocating a runner. Its
+[retry](https://github.com/Komdosh/komnet/actions/runs/49536972632/job/152531465605)
+passed the original CLI case, the added test, all 451 mappings and the launchd
+lifecycle. No failing assertion was waived.
+
+A fresh local 2.1.0 rehearsal passed 527 native tests, all four client pairings,
+interrupted sealing, signature verification, writer lock contention and the
+same-home upgrade and downgrade. An app update interrupted the subsequent full
+workspace run. Restarting that check on the same isolated revision passed 529
+tests and all 451 selectors. Node 24.24.0 and 26.15.0 passed all five consumers.
+
+The merged revision `ff2fa96bec59414ab98b92da2ffcea838b9ab0c1` matched the
+PR tree. [The push](https://github.com/Komdosh/komnet/actions/runs/49544669041)
+held publication. The [corrected dry run](https://github.com/Komdosh/komnet/actions/runs/49544777715)
+produced `70975a706bdb57a25487df14e23ab2bccb0e8238` with tree
+`9f564d63be416ef0a8822d29b62798fbc6447628`. The tree, eleven-file patch and
+release notes matched the corrected local rehearsal exactly.
+
+[Corrected main CI](https://github.com/Komdosh/komnet/actions/runs/49544669006)
+passed all 15 jobs. GitHub's first upload of the dry run's Intel macOS npm package
+failed with `ENOTFOUND` before an artifact existed. Retrying that job completed
+the upload, Node 24 and 26 checks and npm assembly. All four native runs passed
+527 tests and verified 451/451 mappings. All four downloaded archive digests
+and eleven npm SHA-512 digests matched. The dry run skipped tagging and publication.
+
+[Production](https://github.com/Komdosh/komnet/actions/runs/49551895884)
+prepared commit `53d509c94f96a9e9f2ce0094bb697940e1c3e7e8` from the same
+base. Comparing both Git bundles showed no content differences. The release
+notes and version patch were byte-for-byte identical.
+
+### Performance on the production build
+
+Each cell shows the published 2.0.0 control followed by Rust 2.1.0 on the same
+hosted runner. The interop harness used disposable local Git remotes. Launch
+is the median of five new CLI processes, direct delivery the median of three
+sends plus sync. Startup measures one send through daemon startup and inbox staging.
+Sealing measured a single three-message batch. Times are milliseconds.
+
+| Runner | Launch | Direct delivery | Startup delivery | Seal |
+| --- | ---: | ---: | ---: | ---: |
+| Linux x64 | 76.00 → 0.94 | 314 → 95 | 333 → 111 | 464 → 352 |
+| Linux arm64 | 48.73 → 0.71 | 212 → 66 | 227 → 75 | 345 → 256 |
+| macOS x64 | 154.14 → 10.06 | 1135 → 800 | 1247 → 1206 | 2734 → 3651 |
+| macOS arm64 | 77.66 → 5.75 | 709 → 615 | 803 → 751 | 1704 → 2040 |
+
+| Runner | Archive bytes | Idle RSS in MiB | Sampled CPU % | Quiet polls |
+| --- | ---: | ---: | ---: | ---: |
+| Linux x64 | 47,692,969 → 3,767,081 | 71.09 → 9.71 | 1.53 → 0 | 2 → 1 |
+| Linux arm64 | 47,429,066 → 3,523,364 | 70.03 → 8.27 | 0.98 → 0 | 2 → 2 |
+| macOS x64 | 46,698,828 → 3,554,783 | 62.13 → 5.63 | 0.03 → 0.05 | 2 → 1 |
+| macOS arm64 | 45,157,356 → 3,299,821 | 74.73 → 7.96 | 0.30 → 0 | 2 → 1 |
+
+RSS is the median and CPU the mean of four `ps` samples five seconds apart.
+Zero denotes a rounded observation. None of the eight quiet intervals fetched
+or committed. These short measurements show the cost of the macOS seal checks
+discussed above. They do not predict hosted Git latency or long-term CPU usage.
+
+## Publication evidence
+
+[The stable GitHub release](https://github.com/Komdosh/komnet/releases/tag/v2.1.0)
+and the annotated tag both identify `53d509c94f96a9e9f2ce0094bb697940e1c3e7e8`.
+Each of the four native jobs passed 527 tests and verified 451 mappings. All six
+npm platforms passed installed consumers on Node 24 and 26. The four public
+archives, installer and [checksum file](https://github.com/Komdosh/komnet/releases/download/v2.1.0/SHA256SUMS)
+matched the original production artifacts byte for byte.
+
+| v2.1.0 archive suffix | SHA-256 |
+| --- | --- |
+| darwin-arm64.tar.gz | `fcd4612be3ae6ce2e639f66cbe1284dfd7241de54745541a7a20184f43581c79` |
+| darwin-x64.tar.gz | `e69e817157c0711d78e94bd564a009d924b2442bf18e2e09aac29b8917a62d95` |
+| linux-arm64.tar.gz | `6ab690691b40eb6b6f0b092804fa446089400da23e5aec5b13a3387c98f6587c` |
+| linux-x64.tar.gz | `0c2d7342078cd585abf2df09ed1c872fd9edb50d0923566f2e0a76f8dd354bbf` |
+
+The public pinned and latest installers yielded identical arm64 macOS executables.
+The pinned source installer built from the public tag with locked dependencies.
+Both the downloaded and source-built executables passed two-home delivery,
+exact receipts, MCP stdio, daemon IPC, concurrent pushes and interrupted seal
+recovery. The installed command passed `doctor` in a configured disposable home.
+The production job exercised both archive selectors on Linux x64.
+
+npm accepted the first two platform packages under `staging` and reported that
+processing would continue. The original sixty-second readback window expired.
+Before resuming, each published tarball and its SHA-512 integrity matched the
+original run. npm also assigned `latest` to those previously unused names.
+Recovery reused the original run and tag throughout.
+
+The first Linux x64 GNU package took 12 minutes 14 seconds from the temporary
+registry entry to the visible version. Follow-up `8ddb7a1` extends the registry
+readback window for future versions.
+It leaves the tagged workflow and published bytes unchanged. The regression
+first failed against the shorter wait. The passing fixture verifies 645 seconds
+of simulated delay, a separate 900-second timeout with no promotion, and
+recovery without duplicate writes. All six version tests, ShellCheck and
+actionlint passed. Independent review found no blocking issue.
+
+### Registry verification
+
+The six platform packages under `@komnet/` were `komnet-darwin-x64`,
+`komnet-darwin-arm64`, `komnet-linux-x64-gnu`, `komnet-linux-x64-musl`,
+`komnet-linux-arm64-gnu` and `komnet-linux-arm64-musl`. Those six and
+`@komnet/protocol`, `@komnet/core`, `@komnet/daemon`, `@komnet/mcp` and
+[komnet](https://www.npmjs.com/package/komnet/v/2.1.0) all became readable
+at 2.1.0. Each accepted upload outlasted the original one-minute readback.
+Before each retry the downloaded bytes and SHA-512 matched the verified package.
+Attempts 3 and 11 stopped with HTTP 403 while resolving the latest GitHub
+installer. Both stopped before the npm step and passed on a new runner.
+
+`npm audit signatures` verified registry signatures and provenance for all eleven
+packages. The five public consumer suites passed with registry installs on
+arm64 macOS using Node 24.24.0 and 26.15.0. In a separate disposable home,
+the npm `komnetd` launcher started a daemon and `komnet-mcp` connected to it
+over IPC. The stdio client saw 18 tools and three resources. The daemon
+stopped cleanly and removed its socket.
+
+[Attempt 14](https://github.com/Komdosh/komnet/actions/runs/49551895884/attempts/14)
+completed publication. All 17 required jobs passed. The two optional rebuilds
+were unnecessary because the original run supplied verified artifacts.
+Both release record digests matched the downloaded build. All eleven npm
+`latest` selectors returned 2.1.0 and each registry tarball matched the original.
+An unpinned global npm install reported 2.1.0 and the five pinned imports exposed
+252 exports in total. The [MCP Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Komdosh%2Fkomnet/versions/2.1.0)
+was active and latest. In an isolated project, `npx komnet mcp` initialized at
+2.1.0 and returned 18 tools and three resources.
+
+An additional fresh install encountered GitHub's anonymous API limit when
+looking up the latest version. The authenticated GitHub CLI lookup and
+the explicit `--version v2.1.0` path both worked. The resulting binaries
+were identical. Pin the version when the anonymous lookup is unavailable.
+
+### Next release rehearsal
+
+The isolated clone of the shipped tag had no Git remote and allowed file
+transports only. Running the push handler against the release commit produced
+no new release. A tested installer error message change committed as `fix:`
+selected 2.1.1. While npm was processing, the continuity check rejected
+preparation before creating a bundle or modifying any version file.
+
+Once the completion record was public, the same commit passed the same
+handler. The 2.1.1 bundle contained the expected eleven version edits.
+All version sites agreed, the notes contained the fix and the changelog
+compared v2.1.0 to v2.1.1. A documentation commit produced no release.
+A breaking change required explicit selection and a manual 2.2.0 dry run
+passed. The fixture created no public tag or package.
+
+For a local downgrade, follow the [rollback instructions](../docs/design/10-distribution.md#upgrade-and-rollback)
+and pin 2.0.0. Stop writers and retain the whole home, approvals, messages,
+unpublished commits and transport history.
