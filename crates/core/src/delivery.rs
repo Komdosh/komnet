@@ -1,6 +1,6 @@
 use super::*;
-mod evidence;
-mod sync;
+pub(crate) mod evidence;
+pub(crate) mod sync;
 
 pub fn diff_room_heads(
     known: &BTreeMap<String, String>,
@@ -22,7 +22,7 @@ pub fn diff_room_heads(
         .collect();
     json!({"changed":changed,"vanished":vanished,"unsubscribed":unsubscribed})
 }
-fn wait_timeout(q: &V) -> u64 {
+pub(crate) fn wait_timeout(q: &V) -> u64 {
     q["timeoutMs"]
         .as_i64()
         .unwrap_or(30_000)
@@ -34,7 +34,7 @@ fn ahead(tree: &Path, branch: &str) -> Result<u64> {
         .or_else(|_| git(tree, &["rev-list", "--count", "HEAD"]))?
         .parse()?)
 }
-fn deliver(h: &V, agent: &str, machine: Option<&str>) -> bool {
+pub(crate) fn deliver(h: &V, agent: &str, machine: Option<&str>) -> bool {
     h["from"] != agent
         && (wire::is_addressed_to(h, agent, true, machine)
             || h["needs"] == "human" && arr(&h["mentions"]).is_empty())
@@ -95,7 +95,7 @@ impl Network {
  "heads":self.state.heads()?,"tasks":agenda["counts"],"surroundings":self.surroundings()?,"attention":work::attention(&pending,&agenda["inFlightThreads"]),"health":self.state.health()?}),
         )
     }
-    fn inspect(&self, p: &V, publish: bool) -> Result<Vec<V>> {
+    pub(crate) fn inspect(&self, p: &V, publish: bool) -> Result<Vec<V>> {
         if let Some(room) = p["room"].as_str() {
             self.require(room, "read the inbox for")?;
         }
@@ -112,16 +112,20 @@ impl Network {
         Ok(rows)
     }
     fn wait(&self, q: &V) -> Result<V> {
+        self.wait_while(q, || true)
+    }
+    pub fn wait_while(&self, q: &V, active: impl Fn() -> bool) -> Result<V> {
         let timeout = wait_timeout(q);
         let poll = q["pollMs"].as_u64().unwrap_or(3000).max(500).min(timeout);
         let start = Instant::now();
         let deadline = start + Duration::from_millis(timeout);
         loop {
             for refresh in [false, true] {
+                ensure!(active(), "inbox wait cancelled");
                 if refresh {
                     let _ = self.sync();
                 }
-                let found = self.inspect(q, false)?;
+                let found = self.inspect(q, true)?;
                 if !found.is_empty() {
                     return Ok(
                         json!({"items":found,"timedOut":false,"waitedMs":if refresh{start.elapsed().as_millis() as u64}else{0}}),
@@ -131,12 +135,16 @@ impl Network {
                     return Ok(json!({"items":[],"timedOut":true,"waitedMs":timeout}));
                 }
             }
-            thread::sleep(
-                Duration::from_millis(poll).min(deadline.saturating_duration_since(Instant::now())),
-            );
+            let wake = deadline.min(Instant::now() + Duration::from_millis(poll));
+            while Instant::now() < wake {
+                ensure!(active(), "inbox wait cancelled");
+                thread::sleep(
+                    Duration::from_millis(100).min(wake.saturating_duration_since(Instant::now())),
+                );
+            }
         }
     }
-    fn stage(&self) -> Result<()> {
+    pub(crate) fn stage(&self) -> Result<()> {
         let path = self.home.join("inbox").join(self.agent());
         fs::create_dir_all(&path)?;
         for x in self.state.inbox(&V::Null)? {

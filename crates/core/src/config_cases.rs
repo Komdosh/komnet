@@ -32,7 +32,7 @@ fn k152_tools() {
 #[test]
 fn k153_bindings() {
     let d = tempfile::tempdir().unwrap();
-    let mut cfg = empty().unwrap();
+    let mut cfg = config_defaults().unwrap();
     cfg["agent"]["id"] = json!("alice");
     cfg["projects"] = json!({"/w":{"network":"team","role":"Mobile engineer"}});
     cfg["networks"] = json!({"team":{"id":"team","remote":"repo","subscriptions":[]}});

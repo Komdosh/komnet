@@ -1,0 +1,482 @@
+{
+  "constants": {
+    "DAEMON_ONLY_METHODS": ["ping", "shutdown", "sessionOpen", "sessionClose", "networks"],
+    "INBOX_DRAIN_DISABLED": "Bulk inbox drain is disabled. Inspect with 'komnet inbox' or komnet_inbox. Reply with 'komnet answer <id>' or komnet_answer, or record handled work with 'komnet inbox complete <id>' or komnet_inbox_item (action: complete).",
+    "IPC_PROTOCOL_VERSION": 1,
+    "METHODS": [
+      "ping",
+      "status",
+      "sync",
+      "rooms",
+      "roomShow",
+      "roomCreate",
+      "roomJoin",
+      "roomLeave",
+      "send",
+      "answer",
+      "reviewRequest",
+      "reviewUpdate",
+      "reviews",
+      "taskCreate",
+      "taskClaim",
+      "taskUpdate",
+      "tasks",
+      "claim",
+      "claimRelease",
+      "claims",
+      "taskShow",
+      "agenda",
+      "resume",
+      "policy",
+      "approvals",
+      "approve",
+      "approveRevoke",
+      "read",
+      "history",
+      "search",
+      "decisions",
+      "inbox",
+      "health",
+      "outbox",
+      "surroundings",
+      "networks",
+      "trace",
+      "forecastDelivery",
+      "inboxDrain",
+      "inboxComplete",
+      "inboxReopen",
+      "agents",
+      "machines",
+      "peers",
+      "machineRoom",
+      "profileGet",
+      "profileUpdate",
+      "presence",
+      "announce",
+      "handshake",
+      "receipts",
+      "mentions",
+      "waitInbox",
+      "seal",
+      "sealCheck",
+      "sessionOpen",
+      "sessionClose",
+      "shutdown"
+    ],
+    "NOTIFIER_KINDS": ["os", "file", "terminal", "webhook", "none"],
+    "SERVICE_LABEL": "dev.komnet.daemon"
+  },
+  "symbols": [
+    "Daemon",
+    "DaemonClient",
+    "DaemonRequestError",
+    "DaemonUnavailableError",
+    "LineFramer",
+    "SyncLoop",
+    "createNotifier",
+    "detectSupervisor",
+    "encode",
+    "installService",
+    "isDaemonOnlyMethod",
+    "isMethod",
+    "isServiceInstalled",
+    "openBackend",
+    "renderUnit",
+    "sanitize",
+    "shouldNotify",
+    "uninstallService",
+    "unitPath"
+  ],
+  "imports": {
+    "@komnet/core": [
+      "Layout",
+      "CadencePolicy",
+      "AgentRuntimeEnvironment",
+      "Network",
+      "SyncReport",
+      "SyncState"
+    ]
+  },
+  "references": {},
+  "definitions": [
+    {
+      "kind": "const",
+      "name": "NOTIFIER_KINDS",
+      "signature": ": readonly [ \"os\", \"file\", \"terminal\", \"webhook\", \"none\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "NotifierKind",
+      "signature": "= (typeof NOTIFIER_KINDS)[number]"
+    },
+    {
+      "kind": "interface",
+      "name": "Notification",
+      "members": ["title: string", "body: string", "urgent?: boolean"]
+    },
+    {
+      "kind": "interface",
+      "name": "Notifier",
+      "members": [
+        "readonly kind: NotifierKind",
+        "notify(notification: Notification): Promise<void>"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "sanitize",
+      "signature": "(text: string, maxLength?: number): string"
+    },
+    {
+      "kind": "function",
+      "name": "createNotifier",
+      "signature": "(kind: NotifierKind, noticePath: string, options?: { webhookUrl?: string; }): Notifier"
+    },
+    {
+      "kind": "function",
+      "name": "shouldNotify",
+      "signature": "(input: { needs: string; priority: string; directlyMentioned: boolean; sessionLive: boolean; }): boolean"
+    },
+    {
+      "kind": "interface",
+      "name": "DaemonOptions",
+      "members": [
+        "layout?: Layout",
+        "notifier?: NotifierKind",
+        "autoSync?: boolean",
+        "cadence?: CadencePolicy",
+        "stallScanIntervalMs?: number",
+        "presenceLiveGraceMs?: number",
+        "stopGraceMs?: number",
+        "log?: (message: string) => void"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Daemon",
+      "members": [
+        "readonly layout: Layout",
+        "private readonly options",
+        "private readonly notifier",
+        "private readonly networks",
+        "private readonly sessions",
+        "private server",
+        "private config",
+        "private stopping",
+        "private stopRun",
+        "private resolveClosed",
+        "readonly closed: Promise<void>",
+        "private sealing",
+        "private sealRun",
+        "private readonly requests",
+        "private readonly connections",
+        "private nextConnectionId",
+        "private presenceTimer",
+        "private lastLocalRequestAt",
+        "private configMtimeMs",
+        "private readonly lastStallScanAt",
+        "private readonly activations",
+        "constructor(options?: DaemonOptions)",
+        "private log",
+        "get sessionLive(): boolean",
+        "private sessionCount",
+        "get agentNearby(): boolean",
+        "private noteLocalActivity",
+        "get socketPath(): string",
+        "start(): Promise<void>",
+        "private reload",
+        "private refreshConfig",
+        "private onReport",
+        "private refreshPresenceWhileAwaited",
+        "private stageDelivered",
+        "private maybeActivate",
+        "private escalateStalledWork",
+        "private maybeSeal",
+        "private sealDue",
+        "private listen",
+        "private onConnection",
+        "private track",
+        "private handleLine",
+        "private resolve",
+        "private dispatch",
+        "private publishPresence",
+        "private publishProfile",
+        "private onSessionChange",
+        "private persistSubscriptions",
+        "stop(): Promise<void>",
+        "private shutdown"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "IPC_PROTOCOL_VERSION",
+      "signature": "= 1"
+    },
+    {
+      "kind": "const",
+      "name": "INBOX_DRAIN_DISABLED",
+      "signature": ": string"
+    },
+    {
+      "kind": "const",
+      "name": "METHODS",
+      "signature": ": readonly [ \"ping\", \"status\", \"sync\", \"rooms\", \"roomShow\", \"roomCreate\", \"roomJoin\", \"roomLeave\", \"send\", \"answer\", \"reviewRequest\", \"reviewUpdate\", \"reviews\", \"taskCreate\", \"taskClaim\", \"taskUpdate\", \"tasks\", \"claim\", \"claimRelease\", \"claims\", \"taskShow\", \"agenda\", \"resume\", \"policy\", \"approvals\", \"approve\", \"approveRevoke\", \"read\", \"history\", \"search\", \"decisions\", \"inbox\", \"health\", \"outbox\", \"surroundings\", \"networks\", \"trace\", \"forecastDelivery\", \"inboxDrain\", \"inboxComplete\", \"inboxReopen\", \"agents\", \"machines\", \"peers\", \"machineRoom\", \"profileGet\", \"profileUpdate\", \"presence\", \"announce\", \"handshake\", \"receipts\", \"mentions\", \"waitInbox\", \"seal\", \"sealCheck\", \"sessionOpen\", \"sessionClose\", \"shutdown\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "Method",
+      "signature": "= (typeof METHODS)[number]"
+    },
+    {
+      "kind": "const",
+      "name": "DAEMON_ONLY_METHODS",
+      "signature": ": readonly [ \"ping\", \"shutdown\", \"sessionOpen\", \"sessionClose\", \"networks\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "DaemonOnlyMethod",
+      "signature": "= (typeof DAEMON_ONLY_METHODS)[number]"
+    },
+    {
+      "kind": "type",
+      "name": "DirectMethod",
+      "signature": "= Exclude<Method, DaemonOnlyMethod>"
+    },
+    {
+      "kind": "function",
+      "name": "isDaemonOnlyMethod",
+      "signature": "(value: Method): value is DaemonOnlyMethod"
+    },
+    {
+      "kind": "interface",
+      "name": "IpcRequest",
+      "members": [
+        "id: number",
+        "method: Method",
+        "network?: string",
+        "params?: Record<string, unknown>"
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "IpcResponse",
+      "signature": "= { id: number; ok: true; result: unknown; } | { id: number; ok: false; error: { message: string; code?: string; }; }"
+    },
+    {
+      "kind": "function",
+      "name": "isMethod",
+      "signature": "(value: string): value is Method"
+    },
+    {
+      "kind": "class",
+      "name": "LineFramer",
+      "members": [
+        "private buffer",
+        "private readonly maxLineBytes",
+        "constructor(maxLineBytes?: number)",
+        "push(chunk: string): string[]"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "encode",
+      "signature": "(message: IpcRequest | IpcResponse): string"
+    },
+    {
+      "kind": "class",
+      "name": "DaemonUnavailableError",
+      "members": ["constructor(socketPath: string, cause?: unknown)"],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "DaemonRequestError",
+      "members": [
+        "readonly code: string | undefined",
+        "constructor(message: string, code?: string)"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "DaemonClient",
+      "members": [
+        "private readonly socket",
+        "private readonly framer",
+        "private readonly pending",
+        "private nextId",
+        "private closed",
+        "private constructor()",
+        "static connect(socketPath: string, timeoutMs?: number): Promise<DaemonClient>",
+        "static tryConnect(socketPath: string, timeoutMs?: number): Promise<DaemonClient | null>",
+        "static isAlive(socketPath: string, timeoutMs?: number): Promise<boolean>",
+        "private onData",
+        "private failAll",
+        "request<T = unknown>(method: Method, params?: Record<string, unknown>, network?: string, timeoutMs?: number): Promise<T>",
+        "identity(): Promise<string | null>",
+        "openSession(environment?: AgentRuntimeEnvironment, network?: string): Promise<void>",
+        "close(): void"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "Backend",
+      "members": [
+        "readonly mode: \"daemon\" | \"direct\"",
+        "call<T = unknown>(method: Method, params?: Record<string, unknown>, network?: string): Promise<T>",
+        "networks(): Promise<NetworkSummary[]>",
+        "close(): Promise<void>"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "NetworkSummary",
+      "members": ["id: string", "remote: string", "subscriptions: string[]", "current: boolean"]
+    },
+    {
+      "kind": "interface",
+      "name": "OpenBackendOptions",
+      "members": [
+        "layout?: Layout",
+        "projectPath?: string",
+        "network?: string",
+        "forceDirect?: boolean",
+        "client?: string",
+        "session?: boolean"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "openBackend",
+      "signature": "(options?: OpenBackendOptions): Promise<Backend>"
+    },
+    {
+      "kind": "interface",
+      "name": "SyncLoopOptions",
+      "members": [
+        "network: Network",
+        "sessionLive: () => boolean",
+        "onReport: (report: SyncReport) => void | Promise<void>",
+        "onError: (error: unknown) => void",
+        "cadence?: CadencePolicy",
+        "log?: (message: string) => void"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "SyncLoop",
+      "members": [
+        "private readonly options",
+        "private readonly policy",
+        "private readonly cadence",
+        "private timer",
+        "private running",
+        "private syncing",
+        "private current",
+        "private lastState",
+        "private lastRunAt",
+        "private startedAt",
+        "constructor(options: SyncLoopOptions)",
+        "get state(): SyncState",
+        "get isRunning(): boolean",
+        "get lastSyncAt(): number | null",
+        "start(): void",
+        "stop(): void",
+        "idle(): Promise<void>",
+        "wake(reason: string): void",
+        "private input",
+        "private schedule",
+        "private tick",
+        "private syncOnce"
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "SupervisorKind",
+      "signature": "= \"launchd\" | \"systemd\" | \"unsupported\""
+    },
+    {
+      "kind": "const",
+      "name": "SERVICE_LABEL",
+      "signature": "= \"dev.komnet.daemon\""
+    },
+    {
+      "kind": "function",
+      "name": "detectSupervisor",
+      "signature": "(): SupervisorKind"
+    },
+    {
+      "kind": "function",
+      "name": "unitPath",
+      "signature": "(kind: SupervisorKind): string"
+    },
+    {
+      "kind": "function",
+      "name": "renderUnit",
+      "signature": "(kind: SupervisorKind, execPath: string, args: readonly string[]): string"
+    },
+    {
+      "kind": "interface",
+      "name": "InstallResult",
+      "members": ["kind: SupervisorKind", "path: string", "started: boolean", "hint: string"]
+    },
+    {
+      "kind": "function",
+      "name": "installService",
+      "signature": "(execPath: string, args: readonly string[]): Promise<InstallResult>"
+    },
+    {
+      "kind": "function",
+      "name": "uninstallService",
+      "signature": "(): Promise<{ kind: SupervisorKind; removed: boolean; }>"
+    },
+    {
+      "kind": "function",
+      "name": "isServiceInstalled",
+      "signature": "(): Promise<boolean>"
+    }
+  ],
+  "values": [
+    "DAEMON_ONLY_METHODS",
+    "Daemon",
+    "DaemonClient",
+    "DaemonRequestError",
+    "DaemonUnavailableError",
+    "INBOX_DRAIN_DISABLED",
+    "IPC_PROTOCOL_VERSION",
+    "LineFramer",
+    "METHODS",
+    "NOTIFIER_KINDS",
+    "SERVICE_LABEL",
+    "SyncLoop",
+    "createNotifier",
+    "detectSupervisor",
+    "encode",
+    "installService",
+    "isDaemonOnlyMethod",
+    "isMethod",
+    "isServiceInstalled",
+    "openBackend",
+    "renderUnit",
+    "sanitize",
+    "shouldNotify",
+    "uninstallService",
+    "unitPath"
+  ],
+  "types": [
+    "Backend",
+    "DaemonOnlyMethod",
+    "DaemonOptions",
+    "DirectMethod",
+    "InstallResult",
+    "IpcRequest",
+    "IpcResponse",
+    "Method",
+    "Notification",
+    "Notifier",
+    "NotifierKind",
+    "OpenBackendOptions",
+    "SupervisorKind",
+    "SyncLoopOptions"
+  ]
+}

@@ -50,6 +50,9 @@ impl Lock {
         Self::inspect_at(path, boot_ms())
     }
     fn inspect_at(path: &Path, boot: i64) -> Result<V> {
+        Self::inspect_with(path, boot, 300_000)
+    }
+    fn inspect_with(path: &Path, boot: i64, stale_ms: i64) -> Result<V> {
         let md = match fs::symlink_metadata(path) {
             Ok(m) => m,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(V::Null),
@@ -76,16 +79,25 @@ impl Lock {
         let alive=local.then(||unsafe{libc::kill(pid,0)}==0||std::io::Error::last_os_error().raw_os_error()!=Some(libc::ESRCH));
         let stale = match alive {
             Some(live) => !live || at < boot - 60000,
-            None => age > 300000,
+            None => age > stale_ms,
         };
         Ok(
             json!({"pid":pid,"host":owner,"acquiredAt":record["acquiredAt"],"ageMs":age,"alive":alive,"stale":stale}),
         )
     }
     pub fn acquire(path: &Path) -> Result<Self> {
+        Self::acquire_with(path, &V::Null)
+    }
+    pub(crate) fn inspect_for(path: &Path, stale_ms: i64) -> Result<V> {
+        Self::inspect_with(path, boot_ms(), stale_ms)
+    }
+    pub(crate) fn acquire_with(path: &Path, options: &V) -> Result<Self> {
+        let timeout = options["timeoutMs"].as_u64().unwrap_or(30_000);
+        let poll = options["pollMs"].as_u64().unwrap_or(100);
+        let stale_ms = options["staleMs"].as_i64().unwrap_or(300_000);
         let dir = path.parent().context("missing lock parent")?;
         fs::create_dir_all(dir)?;
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let start = Instant::now();
         loop {
             match fs::File::create_new(path) {
                 Ok(mut f) => {
@@ -104,7 +116,7 @@ impl Lock {
                 Err(e) if e.kind() == ErrorKind::NotFound => continue,
                 Err(e) => return Err(e.into()),
             };
-            let holder = Self::inspect(path)?;
+            let holder = Self::inspect_for(path, stale_ms)?;
             if holder["stale"] == true
                 && existing.try_lock().is_ok()
                 && fs::metadata(path)
@@ -116,13 +128,13 @@ impl Lock {
                 }
             }
             ensure!(
-                Instant::now() < deadline,
-                "timed out after 30000ms waiting for {} (held by pid {} on {})",
+                start.elapsed() < Duration::from_millis(timeout),
+                "timed out after {timeout}ms waiting for {} (held by pid {} on {})",
                 path.display(),
                 holder["pid"],
                 s(&holder["host"])
             );
-            thread::sleep(Duration::from_millis(100));
+            thread::sleep(Duration::from_millis(poll));
         }
     }
 }
@@ -161,7 +173,7 @@ pub fn git_path() -> Result<&'static str> {
     Ok(BIN.get_or_init(|| path.to_owned()))
 }
 
-fn git_candidates(configured: String) -> [String; 6] {
+pub(crate) fn git_candidates(configured: String) -> [String; 6] {
     [
         configured,
         "git".into(),
@@ -172,7 +184,7 @@ fn git_candidates(configured: String) -> [String; 6] {
     ]
 }
 
-fn resolve_git<'a>(candidates: &'a [String], search_path: &str) -> Result<&'a str> {
+pub(crate) fn resolve_git<'a>(candidates: &'a [String], search_path: &str) -> Result<&'a str> {
     for path in candidates.iter().filter(|path| !path.is_empty()) {
         if Command::new(path)
             .arg("--version")
@@ -241,67 +253,23 @@ fn execute(
     timeout: Duration,
     grace: Duration,
 ) -> Result<String> {
-    let mut child = Command::new(program)
-        .current_dir(cwd)
-        .process_group(0)
-        .args([
-            "-c",
-            "protocol.version=2",
-            "-c",
-            "core.quotePath=false",
-            "-c",
-            "advice.detachedHead=false",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "tag.gpgsign=false",
-        ])
-        .args(args)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env(
-            "GIT_ASKPASS",
-            env::var_os("GIT_ASKPASS").unwrap_or_default(),
-        )
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("LC_ALL", "C")
-        .env("LANG", "C")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let out = drain(child.stdout.take().unwrap());
-    let err = drain(child.stderr.take().unwrap());
-    let deadline = Instant::now() + timeout;
-    let mut sent = None;
-    let mut delay = 1;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        let clock = Instant::now();
-        if (sent.is_none() && clock >= deadline)
-            || (sent == Some(libc::SIGTERM) && clock >= deadline + grace)
-        {
-            let sig = if sent.is_none() {
-                libc::SIGTERM
-            } else {
-                libc::SIGKILL
-            };
-            // SAFETY: this is our unreaped child in its own new process group.
-            unsafe {
-                libc::kill(-(child.id() as i32), sig);
-            }
-            sent = Some(sig);
-        }
-        thread::sleep(Duration::from_millis(delay));
-        delay = (delay * 2).min(20);
-    };
-    let stdout = String::from_utf8_lossy(&out.join().map_err(|_| anyhow!("stdout interrupted"))??)
-        .into_owned();
-    let stderr = String::from_utf8_lossy(&err.join().map_err(|_| anyhow!("stderr interrupted"))??)
-        .into_owned();
+    let Capture {
+        stdout,
+        stderr,
+        status,
+        interrupted,
+    } = GitProcess {
+        program,
+        cwd,
+        args,
+        timeout,
+        grace,
+        options: &V::Null,
+        cancel: None,
+    }
+    .run()?;
     ensure!(
-        sent.is_none(),
+        !interrupted,
         "git {} timed out after {}ms",
         args.first().unwrap_or(&""),
         timeout.as_millis()
@@ -319,17 +287,139 @@ fn execute(
     );
     Ok(stdout)
 }
+pub(crate) const GLOBAL_FLAGS: &[&str] = &[
+    "-c",
+    "protocol.version=2",
+    "-c",
+    "core.quotePath=false",
+    "-c",
+    "advice.detachedHead=false",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "tag.gpgsign=false",
+];
+
+pub(crate) struct GitProcess<'a> {
+    pub program: &'a str,
+    pub cwd: &'a Path,
+    pub args: &'a [&'a str],
+    pub timeout: Duration,
+    pub grace: Duration,
+    pub options: &'a V,
+    pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
+}
+pub(crate) struct Capture {
+    pub stdout: String,
+    pub stderr: String,
+    pub status: std::process::ExitStatus,
+    pub interrupted: bool,
+}
+impl GitProcess<'_> {
+    pub fn run(&self) -> Result<Capture> {
+        let mut cmd = Command::new(self.program);
+        cmd.current_dir(self.cwd)
+            .process_group(0)
+            .args(GLOBAL_FLAGS)
+            .args(self.args)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env(
+                "GIT_ASKPASS",
+                env::var_os("GIT_ASKPASS").unwrap_or_default(),
+            )
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("LC_ALL", "C")
+            .env("LANG", "C");
+        if let Some(extra) = self.options["env"].as_object() {
+            for (name, value) in extra {
+                cmd.env(name, s(value));
+            }
+        }
+        let input = self.options["input"].as_str();
+        let mut child = cmd
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let out = drain(child.stdout.take().unwrap());
+        let err = drain(child.stderr.take().unwrap());
+        // Write independently so a reader that stalls on stdin remains cancellable.
+        let writer = child.stdin.take().map(|mut pipe| {
+            let text = input.unwrap_or_default().to_owned();
+            thread::spawn(move || pipe.write_all(text.as_bytes()))
+        });
+        let start = Instant::now();
+        let mut term: Option<Instant> = None;
+        let mut killed = false;
+        let mut delay = 1;
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            let stop = self
+                .cancel
+                .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire));
+            let signal = match term {
+                None if stop || start.elapsed() >= self.timeout => {
+                    term = Some(Instant::now());
+                    Some(libc::SIGTERM)
+                }
+                Some(at) if !killed && at.elapsed() >= self.grace => {
+                    killed = true;
+                    Some(libc::SIGKILL)
+                }
+                _ => None,
+            };
+            if let Some(sig) = signal {
+                // SAFETY: this is our unreaped child in its own new process group.
+                unsafe {
+                    libc::kill(-(child.id() as i32), sig);
+                }
+            }
+            thread::sleep(Duration::from_millis(delay));
+            delay = (delay * 2).min(20);
+        };
+        if let Some(writer) = writer {
+            let sent = writer.join().map_err(|_| anyhow!("stdin interrupted"))?;
+            if status.success() {
+                sent?;
+            }
+        }
+        let stdout =
+            String::from_utf8_lossy(&out.join().map_err(|_| anyhow!("stdout interrupted"))??)
+                .into_owned();
+        let stderr =
+            String::from_utf8_lossy(&err.join().map_err(|_| anyhow!("stderr interrupted"))??)
+                .into_owned();
+        Ok(Capture {
+            status,
+            stdout,
+            stderr,
+            interrupted: term.is_some(),
+        })
+    }
+}
 pub fn raw(cwd: &Path, args: &[&str]) -> Result<String> {
     let e = match run(cwd, args) {
         Ok(x) => return Ok(x),
         Err(e) => e,
     };
-    let text = e.to_string();
+    if let Some(path) = remove_stale_lock(cwd, &e.to_string(), 600_000)? {
+        eprintln!("removed stale git lock {}", path.display());
+        return run(cwd, args);
+    }
+    Err(e)
+}
+pub(crate) fn remove_stale_lock(cwd: &Path, text: &str, stale_ms: u64) -> Result<Option<PathBuf>> {
     if let Some((_, tail)) = text.split_once("Unable to create '")
         && let Some((lock, _)) = tail.split_once(".lock': File exists")
     {
         let p = cwd.join(format!("{lock}.lock"));
-        let base = if cwd.file_name().is_some_and(|x| x == "git") {
+        let base = if cwd.join("HEAD").is_file() && cwd.join("objects").is_dir() {
             cwd.to_owned()
         } else if cwd.join(".git").is_dir() && !cwd.join(".git").is_symlink() {
             cwd.join(".git")
@@ -353,15 +443,14 @@ pub fn raw(cwd: &Path, args: &[&str]) -> Result<String> {
                     && m.modified()
                         .ok()
                         .and_then(|t| t.elapsed().ok())
-                        .is_some_and(|a| a.as_secs() >= 600)
+                        .is_some_and(|a| a.as_millis() >= u128::from(stale_ms))
             })
         {
             fs::remove_file(&p)?;
-            eprintln!("removed stale git lock {}", p.display());
-            return run(cwd, args);
+            return Ok(Some(p));
         }
     }
-    Err(e)
+    Ok(None)
 }
 pub fn git(cwd: &Path, args: &[&str]) -> Result<String> {
     Ok(raw(cwd, args)?.trim().to_owned())

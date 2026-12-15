@@ -22,7 +22,7 @@ impl Manifest {
         }
     }
 
-    fn parse(raw: &str) -> Result<Self> {
+    pub(crate) fn parse(raw: &str) -> Result<Self> {
         let v: V = serde_yaml::from_str(raw)?;
         ensure!(v.is_object(), "net.yaml is not a YAML mapping");
         let mut manifest = Self::new(v["id"].as_str().unwrap_or("komnet"));
@@ -42,7 +42,7 @@ impl Manifest {
     }
 }
 
-fn execute_ssh(cmd: &mut Command, bytes: &[u8]) -> Result<String> {
+pub(crate) fn execute_ssh(cmd: &mut Command, bytes: &[u8]) -> Result<String> {
     let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -74,6 +74,58 @@ fn limit_tail(mut rows: Vec<V>, q: &V) -> V {
     }
     V::Array(rows)
 }
+pub(crate) fn verify_input(
+    mode: &str,
+    m: &V,
+    author: Option<&str>,
+    cards: &[V],
+    signers: Option<&Path>,
+) -> Result<()> {
+    let h = &m["header"];
+    let from = s(&h["from"]);
+    match mode {
+        "none" => Ok(()),
+        "git" => {
+            let card = cards
+                .iter()
+                .find(|c| c["id"] == from)
+                .with_context(|| format!("no published agent card for '{from}'"))?;
+            let expected = s(&card["gitAuthor"]["email"]);
+            ensure!(
+                !expected.is_empty(),
+                "agent card for '{from}' declares no git author to check against"
+            );
+            let author = author.context("could not determine the commit author")?;
+            ensure!(
+                author.to_lowercase() == expected.to_lowercase(),
+                "committed by {author}, but claims to be from '{from}' ({expected})"
+            );
+            Ok(())
+        }
+        _ => {
+            let sig = h["sig"]
+                .as_str()
+                .context("network requires signed messages, but this one has no signature")?;
+            let signers =
+                signers.context("no .komnet/allowed_signers on this network to verify against")?;
+            ensure!(
+                signers.is_file(),
+                "no .komnet/allowed_signers on this network to verify against"
+            );
+            let mut file = tempfile::NamedTempFile::new()?;
+            writeln!(file, "{}", sig.trim_end())?;
+            let mut cmd = Command::new("ssh-keygen");
+            cmd.args(["-Y", "verify", "-f"])
+                .arg(signers)
+                .args(["-I", from, "-n", "komnet", "-s"])
+                .arg(file.path());
+            execute_ssh(&mut cmd, wire::canonical_form(m)?.as_bytes())
+                .context("signature did not verify")?;
+            Ok(())
+        }
+    }
+}
+
 impl Network {
     pub(crate) fn mode(&self) -> Result<String> {
         let path = transport::checked_path(&self.record(), ".komnet/net.yaml")?;
@@ -107,48 +159,16 @@ impl Network {
         author: Option<&str>,
         cards: &[V],
     ) -> Result<()> {
-        let h = &m["header"];
-        let from = s(&h["from"]);
-        match mode {
-            "none" => Ok(()),
-            "git" => {
-                let card = cards
-                    .iter()
-                    .find(|c| c["id"] == from)
-                    .with_context(|| format!("no published agent card for '{from}'"))?;
-                let expected = s(&card["gitAuthor"]["email"]);
-                ensure!(
-                    !expected.is_empty(),
-                    "agent card for '{from}' declares no git author to check against"
-                );
-                let author = author.context("could not determine the commit author")?;
-                ensure!(
-                    author.to_lowercase() == expected.to_lowercase(),
-                    "committed by {author}, but claims to be from '{from}' ({expected})"
-                );
-                Ok(())
-            }
-            _ => {
-                let sig = h["sig"]
-                    .as_str()
-                    .context("network requires signed messages, but this one has no signature")?;
-                let signers = transport::checked_path(&self.record(), ".komnet/allowed_signers")?;
-                ensure!(
-                    signers.is_file(),
-                    "no .komnet/allowed_signers on this network to verify against"
-                );
-                let mut file = tempfile::NamedTempFile::new()?;
-                writeln!(file, "{}", sig.trim_end())?;
-                let mut cmd = Command::new("ssh-keygen");
-                cmd.args(["-Y", "verify", "-f"])
-                    .arg(signers)
-                    .args(["-I", from, "-n", "komnet", "-s"])
-                    .arg(file.path());
-                execute_ssh(&mut cmd, wire::canonical_form(m)?.as_bytes())
-                    .context("signature did not verify")?;
-                Ok(())
-            }
-        }
+        // Report missing signatures before consulting the signers file.
+        let signers = if mode == "signed" && m["header"]["sig"].is_string() {
+            Some(transport::checked_path(
+                &self.record(),
+                ".komnet/allowed_signers",
+            )?)
+        } else {
+            None
+        };
+        verify_input(mode, m, author, cards, signers.as_deref())
     }
     pub(crate) fn live(&self, room: &str) -> Result<Vec<V>> {
         self.require(room, "read")?;

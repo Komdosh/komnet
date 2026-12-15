@@ -80,10 +80,7 @@ impl Network {
         }
         let r = yaml(&path)?;
         ensure!(r["id"] == id, "room mismatch");
-        let w = &r["retention"]["window"];
-        Ok(
-            json!({"v":r["v"].as_i64().unwrap_or(1),"id":id,"title":r["title"].as_str().unwrap_or(id),"purpose":s(&r["purpose"]),"status":if r["status"]=="closed"{"closed"}else{"open"},"created":r["created"].as_str().unwrap_or("1970-01-01T00:00:00.000Z"),"createdBy":r["created_by"].as_str().unwrap_or("unknown"),"policy":{"replyBudget":r["policy"]["reply_budget"].as_u64().unwrap_or(12)},"retention":{"windowDays":w["days"].as_u64().unwrap_or(30),"windowMessages":w["messages"].as_u64().unwrap_or(500),"sealMinIntervalHours":r["retention"]["seal"]["min_interval_hours"].as_u64().unwrap_or(24)}}),
-        )
+        parse_room(&r)
     }
     pub(crate) fn rooms(&self) -> Result<V> {
         let mut out = vec![];
@@ -211,4 +208,13 @@ impl Network {
         }
         Ok(result)
     }
+}
+
+pub(crate) fn parse_room(r: &V) -> Result<V> {
+    let id = wire::assert_room_id(s(&r["id"]))?;
+
+    let w = &r["retention"]["window"];
+    Ok(
+        json!({"v":r["v"].as_i64().unwrap_or(1),"id":id,"title":r["title"].as_str().unwrap_or(id),"purpose":s(&r["purpose"]),"status":if r["status"]=="closed"{"closed"}else{"open"},"created":r["created"].as_str().unwrap_or("1970-01-01T00:00:00.000Z"),"createdBy":r["created_by"].as_str().unwrap_or("unknown"),"policy":{"replyBudget":r["policy"]["reply_budget"].as_u64().unwrap_or(12)},"retention":{"windowDays":w["days"].as_u64().unwrap_or(30),"windowMessages":w["messages"].as_u64().unwrap_or(500),"sealMinIntervalHours":r["retention"]["seal"]["min_interval_hours"].as_u64().unwrap_or(24)}}),
+    )
 }

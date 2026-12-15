@@ -1,0 +1,27 @@
+[package]
+name = "komnet-node"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow.workspace = true
+komnet-daemon.workspace = true
+komnet-mcp.workspace = true
+komnet-cli.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+regex.workspace = true
+komnet-protocol.workspace = true
+komnet-core.workspace = true
+serde_json.workspace = true
+napi = { version = "3", features = ["napi9","async","serde-json","dyn-symbols"] }
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"

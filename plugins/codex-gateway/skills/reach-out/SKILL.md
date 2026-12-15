@@ -34,14 +34,14 @@ be written to the local request queue in the first place.
 
 ## Queue the request
 
-Choose the owning room from known project context or ask the user. Do not guess. Run the bundled
-`scripts/queue-request.mjs` from this skill directory:
+Choose the owning room from known project context or ask the user. Do not guess. Run the command below from the
+project directory. When `komnet` is outside PATH, use `"${KOMNET_BIN:-$HOME/.local/bin/komnet}"`.
 
 ```console
-node scripts/queue-request.mjs --room <room> --body <question>
+komnet gateway queue-request --room <room> --body <question>
 ```
 
-The script refuses to create the gateway request tree. If the request directory is absent, no
+The command refuses to create the gateway request tree. If the request directory is absent, no
 gateway has been initialized on this machine; report that and stop. It computes the same project key
 as the gateway, writes atomically, and prints metadata without echoing the question.
 

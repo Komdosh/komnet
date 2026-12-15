@@ -1,6 +1,6 @@
 [workspace]
-members = ["crates/protocol", "crates/core", "tests/compat"]
-default-members = ["crates/protocol"]
+members = ["crates/*", "xtask", "tests/compat"]
+default-members = ["crates/cli"]
 resolver = "3"
 
 [workspace.package]
@@ -30,3 +30,7 @@ komnet-cli = { path = "crates/cli" }
 
 [profile.release]
 strip = "symbols"
+
+# Preserve Mach-O symbol table alignment when dyld loads the Node-API module.
+[profile.release.package.komnet-node]
+strip = "none"

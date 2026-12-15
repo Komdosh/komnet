@@ -1,116 +1,116 @@
 id,work_item,baseline_path,line,suite,test,replacement
-K001,B6,packages/cli/test/cli.test.ts,103,"komnet CLI, end to end",initialises a network on an empty remote,
-K002,B8,packages/cli/test/cli.test.ts,121,"komnet CLI, end to end",creates a room as an orphan branch carrying only that room,
-K003,C4,packages/cli/test/cli.test.ts,145,"komnet CLI, end to end",delivers a message from one agent to another,
-K004,C8,packages/cli/test/cli.test.ts,176,"komnet CLI, end to end",refuses needs:human on the ordinary agent path,
-K005,C8,packages/cli/test/cli.test.ts,189,"komnet CLI, end to end",refuses --as-human without a terminal as a best-effort workflow check,
-K006,C8,packages/cli/test/cli.test.ts,203,"komnet CLI, end to end",records a confirmed relay with declared human attribution,
-K007,C7,packages/cli/test/cli.test.ts,233,"komnet CLI, end to end",threads the answer under the question,
-K008,C2,packages/cli/test/cli.test.ts,248,"komnet CLI, end to end",blocks a send containing a credential,
-K009,C2,packages/cli/test/cli.test.ts,255,"komnet CLI, end to end","allows an explicit override, and records the reason permanently",
-K010,E8,packages/cli/test/cli.test.ts,303,"komnet CLI, end to end",reports status and a healthy doctor,
-K011,B7,packages/cli/test/cli.test.ts,318,"komnet CLI, end to end",lists both agents from their published cards,
-K012,B7,packages/cli/test/cli.test.ts,323,"komnet CLI, end to end",publishes and reads a concise agent profile,
-K013,D6,packages/cli/test/cli.test.ts,369,"komnet CLI, end to end",communicates a guarded repository review lifecycle without touching a workspace,
-K014,D4,packages/cli/test/cli.test.ts,435,"komnet CLI, end to end","creates, refines, claims, and completes a shared task",
-K015,D5,packages/cli/test/cli.test.ts,541,"komnet CLI, end to end","reconstructs one task in full, so work can be resumed by another session",
-K016,D5,packages/cli/test/cli.test.ts,611,"komnet CLI, end to end","leads the session-start brief with work in hand, then the mail",
-K017,D1,packages/cli/test/cli.test.ts,656,"komnet CLI, end to end",reads and scaffolds policy on a machine that has joined no network,
-K018,C6,packages/cli/test/cli.test.ts,689,"komnet CLI, end to end",writes the inbox as plain markdown for agents with no integration,
-K019,C10,packages/cli/test/cli.test.ts,700,"komnet CLI, end to end",searches the live window of subscribed rooms,
-K020,C10,packages/cli/test/cli.test.ts,715,"komnet CLI, end to end","lists what a room has decided, separately from what it has said",
-K021,C10,packages/cli/test/cli.test.ts,742,"komnet CLI, end to end",reads past the live window from git history,
-K022,C3,packages/cli/test/cli.test.ts,755,"komnet CLI, end to end",converges when both agents send before either syncs,
-K023,C4,packages/cli/test/cli.test.ts,818,"komnet CLI, polling without a daemon",shows a mentioned agent its message without being told to sync,
-K024,C3,packages/cli/test/cli.test.ts,842,"komnet CLI, polling without a daemon",does not tell a sender that a registered peer is unknown,
-K025,C3,packages/cli/test/cli.test.ts,853,"komnet CLI, polling without a daemon",names the real problem when a mention will not be delivered,
-K026,C12,packages/cli/test/cli.test.ts,889,"komnet CLI, polling without a daemon","marks backlog as pending, and only wakes on arrivals with --new-only",
-K027,C12,packages/cli/test/cli.test.ts,909,"komnet CLI, polling without a daemon","says so when it could not check, instead of reporting silence",
-K028,C12,packages/cli/test/cli.test.ts,947,"komnet CLI, polling without a daemon",names the network and identity it is actually watching,
-K029,C12,packages/cli/test/cli.test.ts,956,"komnet CLI, polling without a daemon",tells a waiting agent about rooms and conversations it is not part of,
-K030,C9,packages/cli/test/cli.test.ts,1007,"komnet CLI, polling without a daemon","traces one message from stored to answered, per recipient",
-K031,C12,packages/cli/test/cli.test.ts,1085,"komnet CLI, polling without a daemon",does not re-list the backlog to a watcher that asked for arrivals,
-K032,B9,packages/cli/test/cli.test.ts,1101,"komnet CLI, polling without a daemon",reads and switches across several transport repos,
-K033,C5,packages/cli/test/cli.test.ts,1296,"komnet CLI, polling without a daemon","reports a message the remote refused as queued, not as a failure",
-K034,C11,packages/cli/test/cli.test.ts,1358,"komnet CLI, first contact","announces, greets, and hands back the exact command to watch",
-K035,C11,packages/cli/test/cli.test.ts,1381,"komnet CLI, first contact","surfaces the greeting to the peer as a tagged, filterable item",
-K036,C12,packages/cli/test/cli.test.ts,1395,"komnet CLI, first contact","emits one metadata-only line per item, and never a body",
-K037,C11,packages/cli/test/cli.test.ts,1413,"komnet CLI, first contact",acks back into the same thread and clears the item,
-K038,C11,packages/cli/test/cli.test.ts,1424,"komnet CLI, first contact",delivers the ack to the thread the opener was watching,
-K039,C12,packages/cli/test/cli.test.ts,1436,"komnet CLI, first contact","emits nothing for a thread with no traffic, rather than everything",
-K040,C12,packages/cli/test/cli.test.ts,1445,"komnet CLI, first contact",blocks on --wait and returns as soon as a match arrives,
-K041,C12,packages/cli/test/cli.test.ts,1469,"komnet CLI, first contact","exits 3 on a wait that times out, distinct from a failure",
-K042,C11,packages/cli/test/cli.test.ts,1476,"komnet CLI, first contact",refuses to ack anything that is not an open handshake,
-K043,E4,packages/cli/test/cli.test.ts,1487,"komnet CLI, first contact",declares presence away without sending anything,
-K044,E4,packages/cli/test/cli.test.ts,1496,"komnet CLI, first contact",rejects --live and --away together instead of picking one,
-K045,B7,packages/cli/test/cli.test.ts,1547,"komnet CLI, several agents on one machine","provisions distinct identities, each with its own home",
-K046,B7,packages/cli/test/cli.test.ts,1575,"komnet CLI, several agents on one machine",refuses to reuse an id rather than silently sharing an identity,
-K047,C7,packages/cli/test/cli.test.ts,1581,"komnet CLI, several agents on one machine","carries a question, an answer, and a decision between them",
-K048,B3,packages/cli/test/cli.test.ts,1629,"komnet CLI, several agents on one machine",refuses to write as a guessed identity when the machine holds several,
-K049,B3,packages/cli/test/cli.test.ts,1690,"komnet CLI, several agents on one machine","acts as the asserted identity, and refuses when it cannot",
-K050,E11,packages/cli/test/cli.test.ts,1707,"komnet CLI, several agents on one machine",pins a tool to one agent's home so it cannot inherit the shared identity,
-K051,E11,packages/cli/test/cli.test.ts,1727,"komnet CLI, several agents on one machine",preserves an explicit KOMNET_HOME when wiring a workspace,
-K052,E11,packages/cli/test/cli.test.ts,1745,"komnet CLI, several agents on one machine",repairs an existing Codex MCP entry when an agent identity is pinned,
-K053,E11,packages/cli/test/cli.test.ts,1817,"komnet CLI, several agents on one machine",refuses to pin a tool to an agent that does not exist,
-K054,E11,packages/cli/test/cli.test.ts,1823,"komnet CLI, several agents on one machine",uninstalls standalone Cursor wiring without touching other servers,
-K055,E11,packages/cli/test/cli.test.ts,1871,"komnet CLI, several agents on one machine",uninstalls Claude Code MCP and inbox hooks while preserving unrelated hooks,
-K056,E11,packages/cli/test/cli.test.ts,1930,"komnet CLI, several agents on one machine",uninstalls all Codex komnet TOML tables and preserves unrelated configuration,
-K057,B7,packages/cli/test/cli.test.ts,1958,"komnet CLI, several agents on one machine","puts both provisioned agents on one machine, derived and not configured",
-K058,B7,packages/cli/test/cli.test.ts,1976,"komnet CLI, several agents on one machine",renames the computer once across every local identity and remote card,
-K059,B8,packages/cli/test/cli.test.ts,2004,"komnet CLI, several agents on one machine","joins the shared machine room, and the join survives the process that made it",
-K060,C4,packages/cli/test/cli.test.ts,2032,"komnet CLI, several agents on one machine",delivers one machine-addressed message to the other session on the box,
-K061,B7,packages/cli/test/cli.test.ts,2056,"komnet CLI, several agents on one machine",gives a later agent the machine's explicit id and its declared tool at birth,
-K062,E8,packages/cli/test/cli.test.ts,2080,"komnet CLI, argument handling",exits quietly when its output is closed early,
-K063,A3,packages/cli/test/cli.test.ts,2094,"komnet CLI, argument handling",reports its version,
-K064,E8,packages/cli/test/cli.test.ts,2100,"komnet CLI, argument handling",exits 2 with usage on no command,
-K065,E8,packages/cli/test/cli.test.ts,2106,"komnet CLI, argument handling",exits 2 on an unknown command,
-K066,E8,packages/cli/test/cli.test.ts,2112,"komnet CLI, argument handling",does not expose product-workspace management commands,
-K067,E8,packages/cli/test/cli.test.ts,2128,"komnet CLI, argument handling",exits 2 on an unknown flag,
-K068,B1,packages/cli/test/cli.test.ts,2133,"komnet CLI, argument handling",rejects an unsafe room id before touching the filesystem,
-K069,E7,packages/cli/test/daemon-entry.test.ts,20,daemon entry resolution,runs the packaged binary as its own daemon host,
-K070,E7,packages/cli/test/daemon-entry.test.ts,34,daemon entry resolution,still prefers the workspace daemon script when one is next to the CLI,
-K071,E7,packages/cli/test/daemon-entry.test.ts,47,daemon entry resolution,falls back to PATH only for a plain-node run with no sibling,
-K072,E7,packages/cli/test/daemon-entry.test.ts,61,daemon entry resolution,treats a node-named binary on Windows the same way,
-K073,E8,packages/cli/test/diagnostics.test.ts,16,conciseGitFailure,"reports what git said, not komnet's own invocation",
-K074,E8,packages/cli/test/diagnostics.test.ts,25,conciseGitFailure,skips git's boilerplate to reach the real cause,
-K075,E8,packages/cli/test/diagnostics.test.ts,39,conciseGitFailure,falls back to the boilerplate rather than saying nothing,
-K076,E8,packages/cli/test/diagnostics.test.ts,46,conciseGitFailure,only drops the boilerplate when it begins the line,
-K077,E8,packages/cli/test/diagnostics.test.ts,51,conciseGitFailure,passes through a message that carries no komnet wrapper,
-K078,E8,packages/cli/test/diagnostics.test.ts,58,conciseGitFailure,"bounds the length, so one runaway line cannot flood a doctor report",
-K079,E8,packages/cli/test/diagnostics.test.ts,63,conciseGitFailure,survives being handed something that is not an Error,
-K080,E8,packages/cli/test/diagnostics.test.ts,72,sshHostOf,reads the identity out of an scp-style remote,
-K081,E8,packages/cli/test/diagnostics.test.ts,77,sshHostOf,reads it out of an ssh:// url,
-K082,E8,packages/cli/test/diagnostics.test.ts,82,sshHostOf,returns null for remotes with no SSH identity to probe,
-K083,F2,packages/cli/test/release-version.test.ts,32,release version decision,treats only behaviour-changing commits as releasable,
-K084,F2,packages/cli/test/release-version.test.ts,54,release version decision,detects breaking changes in both notations,
-K085,F2,packages/cli/test/release-version.test.ts,65,release version decision,keeps a breaking change inside 0.x on the minor,
-K086,F2,packages/cli/test/release-version.test.ts,73,release version decision,bumps features and fixes conventionally,
-K087,F2,packages/cli/test/release-version.test.ts,80,release version decision,knows every file that carries the version,
-K088,F2,packages/cli/test/release-version.test.ts,100,release version decision,rewrites both version fields in the registry manifest,
-K089,F2,packages/cli/test/release-version.test.ts,112,release version decision,lifts one version's notes out of the changelog for the release page,
-K090,F2,packages/cli/test/release-version.test.ts,157,release version decision,fails the release when the manifest gains or loses a version field,
-K091,F2,packages/cli/test/release-version.test.ts,173,release version decision,"re-applying the version already in the tree is a no-op, not a failure",
-K092,F2,packages/cli/test/release-version.test.ts,187,release version decision,still refuses a JSON file that carries no version field,
-K093,F2,packages/cli/test/release-version.test.ts,196,release version decision,leaves a blank line before the previous release heading,
-K094,F2,packages/cli/test/release-version.test.ts,214,release version decision,"carries hand-written Unreleased prose into the release, not commit subjects",
-K095,F2,packages/cli/test/release-version.test.ts,236,release version decision,"writes the released version's reference link, not just its section",
-K096,F2,packages/cli/test/release-version.test.ts,259,release version decision,"takes the repo URL from the file, so a fork does not link upstream",
-K097,F2,packages/cli/test/release-version.test.ts,268,release version decision,"points the first release at its own tag, having nothing to compare against",
-K098,F2,packages/cli/test/release-version.test.ts,278,release version decision,"is idempotent, so a re-run never duplicates a reference",
-K099,F2,packages/cli/test/release-version.test.ts,287,release version decision,leaves a changelog that uses no reference links alone,
-K100,F2,packages/cli/test/release-version.test.ts,294,release version decision,"every released section in THIS changelog has a link, and vice versa",
-K101,F2,packages/cli/test/release-version.test.ts,327,release version decision,--verify passes on the committed tree,
-K102,F2,packages/cli/test/release-version.test.ts,332,release version decision,--verify fails loudly on a mismatch,
-K103,F2,packages/cli/test/release-version.test.ts,339,release version decision,--check emits a machine-readable decision,
-K104,F2,packages/cli/test/release-version.test.ts,358,release version decision,"only ever auto-bumps the patch, whatever the commits say",
-K105,F2,packages/cli/test/release-version.test.ts,366,release version decision,refuses to auto-release a breaking change,
-K106,F2,packages/cli/test/release-version.test.ts,379,release version decision,an automatic release never moves the major or minor,
-K107,E7,packages/cli/test/transport-repair.test.ts,158,komnet daemon stop,returns only once the daemon process has actually exited,
-K108,E8,packages/cli/test/transport-repair.test.ts,192,komnet doctor,flags a stale git lock and a dirty transport worktree,
-K109,E8,packages/cli/test/transport-repair.test.ts,213,komnet doctor,flags a network lock a live process has held for a long time,
-K110,E8,packages/cli/test/transport-repair.test.ts,226,komnet doctor,"calls a lock recorded before the last boot stale, even when its pid is alive again",
-K111,E8,packages/cli/test/transport-repair.test.ts,245,komnet doctor,does not claim another machine's lock holder has stopped running,
-K112,E8,packages/cli/test/transport-repair.test.ts,259,komnet doctor,flags a transport whose last sync failed,
+K001,B6,packages/cli/test/cli.test.ts,103,"komnet CLI, end to end",initialises a network on an empty remote,k001_init_empty_remote
+K002,B8,packages/cli/test/cli.test.ts,121,"komnet CLI, end to end",creates a room as an orphan branch carrying only that room,k002_room_orphan
+K003,C4,packages/cli/test/cli.test.ts,145,"komnet CLI, end to end",delivers a message from one agent to another,k003_real_delivery
+K004,C8,packages/cli/test/cli.test.ts,176,"komnet CLI, end to end",refuses needs:human on the ordinary agent path,k004_refuse_agent_human_reply
+K005,C8,packages/cli/test/cli.test.ts,189,"komnet CLI, end to end",refuses --as-human without a terminal as a best-effort workflow check,k005_refuse_human_without_tty
+K006,C8,packages/cli/test/cli.test.ts,203,"komnet CLI, end to end",records a confirmed relay with declared human attribution,k006_confirmed_relay
+K007,C7,packages/cli/test/cli.test.ts,233,"komnet CLI, end to end",threads the answer under the question,k007_answer_thread
+K008,C2,packages/cli/test/cli.test.ts,248,"komnet CLI, end to end",blocks a send containing a credential,k008_scanner_refusal
+K009,C2,packages/cli/test/cli.test.ts,255,"komnet CLI, end to end","allows an explicit override, and records the reason permanently",k009_permanent_override
+K010,E8,packages/cli/test/cli.test.ts,303,"komnet CLI, end to end",reports status and a healthy doctor,k010_status_doctor
+K011,B7,packages/cli/test/cli.test.ts,318,"komnet CLI, end to end",lists both agents from their published cards,k011_cards
+K012,B7,packages/cli/test/cli.test.ts,323,"komnet CLI, end to end",publishes and reads a concise agent profile,k012_profiles
+K013,D6,packages/cli/test/cli.test.ts,369,"komnet CLI, end to end",communicates a guarded repository review lifecycle without touching a workspace,k013_review_lifecycle
+K014,D4,packages/cli/test/cli.test.ts,435,"komnet CLI, end to end","creates, refines, claims, and completes a shared task",k014_task_lifecycle
+K015,D5,packages/cli/test/cli.test.ts,541,"komnet CLI, end to end","reconstructs one task in full, so work can be resumed by another session",k015_task_detail
+K016,D5,packages/cli/test/cli.test.ts,611,"komnet CLI, end to end","leads the session-start brief with work in hand, then the mail",k016_brief_order
+K017,D1,packages/cli/test/cli.test.ts,656,"komnet CLI, end to end",reads and scaffolds policy on a machine that has joined no network,k017_policy
+K018,C6,packages/cli/test/cli.test.ts,689,"komnet CLI, end to end",writes the inbox as plain markdown for agents with no integration,k018_inbox_markdown
+K019,C10,packages/cli/test/cli.test.ts,700,"komnet CLI, end to end",searches the live window of subscribed rooms,k019_live_search
+K020,C10,packages/cli/test/cli.test.ts,715,"komnet CLI, end to end","lists what a room has decided, separately from what it has said",k020_decisions
+K021,C10,packages/cli/test/cli.test.ts,742,"komnet CLI, end to end",reads past the live window from git history,k021_history
+K022,C3,packages/cli/test/cli.test.ts,755,"komnet CLI, end to end",converges when both agents send before either syncs,k022_concurrent_push
+K023,C4,packages/cli/test/cli.test.ts,818,"komnet CLI, polling without a daemon",shows a mentioned agent its message without being told to sync,k023_without_sync
+K024,C3,packages/cli/test/cli.test.ts,842,"komnet CLI, polling without a daemon",does not tell a sender that a registered peer is unknown,k024_no_false_warning
+K025,C3,packages/cli/test/cli.test.ts,853,"komnet CLI, polling without a daemon",names the real problem when a mention will not be delivered,k025_forecast_join
+K026,C12,packages/cli/test/cli.test.ts,889,"komnet CLI, polling without a daemon","marks backlog as pending, and only wakes on arrivals with --new-only",k026_watcher_backlog
+K027,C12,packages/cli/test/cli.test.ts,909,"komnet CLI, polling without a daemon","says so when it could not check, instead of reporting silence",k027_unconfirmed_wait
+K028,C12,packages/cli/test/cli.test.ts,947,"komnet CLI, polling without a daemon",names the network and identity it is actually watching,k028_identity_armed
+K029,C12,packages/cli/test/cli.test.ts,956,"komnet CLI, polling without a daemon",tells a waiting agent about rooms and conversations it is not part of,k029_surroundings
+K030,C9,packages/cli/test/cli.test.ts,1007,"komnet CLI, polling without a daemon","traces one message from stored to answered, per recipient",k030_trace_exact
+K031,C12,packages/cli/test/cli.test.ts,1085,"komnet CLI, polling without a daemon",does not re-list the backlog to a watcher that asked for arrivals,k031_new_only
+K032,B9,packages/cli/test/cli.test.ts,1101,"komnet CLI, polling without a daemon",reads and switches across several transport repos,k032_networks
+K033,C5,packages/cli/test/cli.test.ts,1296,"komnet CLI, polling without a daemon","reports a message the remote refused as queued, not as a failure",k033_offline_queue
+K034,C11,packages/cli/test/cli.test.ts,1358,"komnet CLI, first contact","announces, greets, and hands back the exact command to watch",k034_handshake
+K035,C11,packages/cli/test/cli.test.ts,1381,"komnet CLI, first contact","surfaces the greeting to the peer as a tagged, filterable item",k035_handshake_filter
+K036,C12,packages/cli/test/cli.test.ts,1395,"komnet CLI, first contact","emits one metadata-only line per item, and never a body",k036_metadata_only
+K037,C11,packages/cli/test/cli.test.ts,1413,"komnet CLI, first contact",acks back into the same thread and clears the item,k037_handshake_ack
+K038,C11,packages/cli/test/cli.test.ts,1424,"komnet CLI, first contact",delivers the ack to the thread the opener was watching,k038_handshake_thread
+K039,C12,packages/cli/test/cli.test.ts,1436,"komnet CLI, first contact","emits nothing for a thread with no traffic, rather than everything",k039_thread_filter
+K040,C12,packages/cli/test/cli.test.ts,1445,"komnet CLI, first contact",blocks on --wait and returns as soon as a match arrives,k040_wait_arrival
+K041,C12,packages/cli/test/cli.test.ts,1469,"komnet CLI, first contact","exits 3 on a wait that times out, distinct from a failure",k041_wait_deadline
+K042,C11,packages/cli/test/cli.test.ts,1476,"komnet CLI, first contact",refuses to ack anything that is not an open handshake,k042_handshake_required
+K043,E4,packages/cli/test/cli.test.ts,1487,"komnet CLI, first contact",declares presence away without sending anything,k043_away
+K044,E4,packages/cli/test/cli.test.ts,1496,"komnet CLI, first contact",rejects --live and --away together instead of picking one,k044_conflicting_presence
+K045,B7,packages/cli/test/cli.test.ts,1547,"komnet CLI, several agents on one machine","provisions distinct identities, each with its own home",k045_agent_homes
+K046,B7,packages/cli/test/cli.test.ts,1575,"komnet CLI, several agents on one machine",refuses to reuse an id rather than silently sharing an identity,k046_duplicate_refusal
+K047,C7,packages/cli/test/cli.test.ts,1581,"komnet CLI, several agents on one machine","carries a question, an answer, and a decision between them",k047_local_conversation
+K048,B3,packages/cli/test/cli.test.ts,1629,"komnet CLI, several agents on one machine",refuses to write as a guessed identity when the machine holds several,k048_ambiguous_refusal
+K049,B3,packages/cli/test/cli.test.ts,1690,"komnet CLI, several agents on one machine","acts as the asserted identity, and refuses when it cannot",k049_assert_identity
+K050,E11,packages/cli/test/cli.test.ts,1707,"komnet CLI, several agents on one machine",pins a tool to one agent's home so it cannot inherit the shared identity,k050_setup_agent
+K051,E11,packages/cli/test/cli.test.ts,1727,"komnet CLI, several agents on one machine",preserves an explicit KOMNET_HOME when wiring a workspace,k051_setup_explicit
+K052,E11,packages/cli/test/cli.test.ts,1745,"komnet CLI, several agents on one machine",repairs an existing Codex MCP entry when an agent identity is pinned,k052_codex_repair
+K053,E11,packages/cli/test/cli.test.ts,1817,"komnet CLI, several agents on one machine",refuses to pin a tool to an agent that does not exist,k053_missing_pin
+K054,E11,packages/cli/test/cli.test.ts,1823,"komnet CLI, several agents on one machine",uninstalls standalone Cursor wiring without touching other servers,k054_remove_cursor
+K055,E11,packages/cli/test/cli.test.ts,1871,"komnet CLI, several agents on one machine",uninstalls Claude Code MCP and inbox hooks while preserving unrelated hooks,k055_prune_claude
+K056,E11,packages/cli/test/cli.test.ts,1930,"komnet CLI, several agents on one machine",uninstalls all Codex komnet TOML tables and preserves unrelated configuration,k056_remove_codex_tables
+K057,B7,packages/cli/test/cli.test.ts,1958,"komnet CLI, several agents on one machine","puts both provisioned agents on one machine, derived and not configured",k057_shared_machine
+K058,B7,packages/cli/test/cli.test.ts,1976,"komnet CLI, several agents on one machine",renames the computer once across every local identity and remote card,k058_machine_rename
+K059,B8,packages/cli/test/cli.test.ts,2004,"komnet CLI, several agents on one machine","joins the shared machine room, and the join survives the process that made it",k059_machine_room
+K060,C4,packages/cli/test/cli.test.ts,2032,"komnet CLI, several agents on one machine",delivers one machine-addressed message to the other session on the box,k060_machine_delivery
+K061,B7,packages/cli/test/cli.test.ts,2056,"komnet CLI, several agents on one machine",gives a later agent the machine's explicit id and its declared tool at birth,k061_machine_inheritance
+K062,E8,packages/cli/test/cli.test.ts,2080,"komnet CLI, argument handling",exits quietly when its output is closed early,k062_closed_pipe
+K063,A3,packages/cli/test/cli.test.ts,2094,"komnet CLI, argument handling",reports its version,k063_version
+K064,E8,packages/cli/test/cli.test.ts,2100,"komnet CLI, argument handling",exits 2 with usage on no command,k064_usage
+K065,E8,packages/cli/test/cli.test.ts,2106,"komnet CLI, argument handling",exits 2 on an unknown command,k065_unknown_command
+K066,E8,packages/cli/test/cli.test.ts,2112,"komnet CLI, argument handling",does not expose product-workspace management commands,k066_no_product_workspace
+K067,E8,packages/cli/test/cli.test.ts,2128,"komnet CLI, argument handling",exits 2 on an unknown flag,k067_unknown_flag
+K068,B1,packages/cli/test/cli.test.ts,2133,"komnet CLI, argument handling",rejects an unsafe room id before touching the filesystem,k068_unsafe_room
+K069,E7,packages/cli/test/daemon-entry.test.ts,20,daemon entry resolution,runs the packaged binary as its own daemon host,service::tests::k069_packaged_self_launch
+K070,E7,packages/cli/test/daemon-entry.test.ts,34,daemon entry resolution,still prefers the workspace daemon script when one is next to the CLI,service::tests::k070_workspace_binary
+K071,E7,packages/cli/test/daemon-entry.test.ts,47,daemon entry resolution,falls back to PATH only for a plain-node run with no sibling,service::tests::k071_no_path_lookup
+K072,E7,packages/cli/test/daemon-entry.test.ts,61,daemon entry resolution,treats a node-named binary on Windows the same way,service::tests::k072_preserve_spaces_and_separators
+K073,E8,packages/cli/test/diagnostics.test.ts,16,conciseGitFailure,"reports what git said, not komnet's own invocation",diagnostics::tests::k073_git_detail
+K074,E8,packages/cli/test/diagnostics.test.ts,25,conciseGitFailure,skips git's boilerplate to reach the real cause,diagnostics::tests::k074_skip_preamble
+K075,E8,packages/cli/test/diagnostics.test.ts,39,conciseGitFailure,falls back to the boilerplate rather than saying nothing,diagnostics::tests::k075_preamble_fallback
+K076,E8,packages/cli/test/diagnostics.test.ts,46,conciseGitFailure,only drops the boilerplate when it begins the line,diagnostics::tests::k076_quoted
+K077,E8,packages/cli/test/diagnostics.test.ts,51,conciseGitFailure,passes through a message that carries no komnet wrapper,diagnostics::tests::k077_unwrapped
+K078,E8,packages/cli/test/diagnostics.test.ts,58,conciseGitFailure,"bounds the length, so one runaway line cannot flood a doctor report",diagnostics::tests::k078_bound
+K079,E8,packages/cli/test/diagnostics.test.ts,63,conciseGitFailure,survives being handed something that is not an Error,diagnostics::tests::k079_non_error
+K080,E8,packages/cli/test/diagnostics.test.ts,72,sshHostOf,reads the identity out of an scp-style remote,diagnostics::tests::k080_scp
+K081,E8,packages/cli/test/diagnostics.test.ts,77,sshHostOf,reads it out of an ssh:// url,diagnostics::tests::k081_ssh
+K082,E8,packages/cli/test/diagnostics.test.ts,82,sshHostOf,returns null for remotes with no SSH identity to probe,diagnostics::tests::k082_other
+K083,F2,packages/cli/test/release-version.test.ts,32,release version decision,treats only behaviour-changing commits as releasable,version::tests::k083_classifies_releasable_subjects
+K084,F2,packages/cli/test/release-version.test.ts,54,release version decision,detects breaking changes in both notations,version::tests::k084_detects_breaking_changes
+K085,F2,packages/cli/test/release-version.test.ts,65,release version decision,keeps a breaking change inside 0.x on the minor,version::tests::k085_pre_one_breaking_bumps_minor
+K086,F2,packages/cli/test/release-version.test.ts,73,release version decision,bumps features and fixes conventionally,version::tests::k086_conventional_bumps
+K087,F2,packages/cli/test/release-version.test.ts,80,release version decision,knows every file that carries the version,version::tests::k087_version_sites
+K088,F2,packages/cli/test/release-version.test.ts,100,release version decision,rewrites both version fields in the registry manifest,version::tests::k088_registry_pins
+K089,F2,packages/cli/test/release-version.test.ts,112,release version decision,lifts one version's notes out of the changelog for the release page,version::tests::k089_one_versions_notes
+K090,F2,packages/cli/test/release-version.test.ts,157,release version decision,fails the release when the manifest gains or loses a version field,version::tests::k090_registry_field_count
+K091,F2,packages/cli/test/release-version.test.ts,173,release version decision,"re-applying the version already in the tree is a no-op, not a failure",version::tests::k091_reapplying_preserves_format
+K092,F2,packages/cli/test/release-version.test.ts,187,release version decision,still refuses a JSON file that carries no version field,version::tests::k092_missing_version
+K093,F2,packages/cli/test/release-version.test.ts,196,release version decision,leaves a blank line before the previous release heading,version::tests::k093_blank_before_old_heading
+K094,F2,packages/cli/test/release-version.test.ts,214,release version decision,"carries hand-written Unreleased prose into the release, not commit subjects",version::tests::k094_authored_notes_win
+K095,F2,packages/cli/test/release-version.test.ts,236,release version decision,"writes the released version's reference link, not just its section",version::tests::k095_version_link_created
+K096,F2,packages/cli/test/release-version.test.ts,259,release version decision,"takes the repo URL from the file, so a fork does not link upstream",version::tests::k096_fork_url
+K097,F2,packages/cli/test/release-version.test.ts,268,release version decision,"points the first release at its own tag, having nothing to compare against",version::tests::k097_first_release_link
+K098,F2,packages/cli/test/release-version.test.ts,278,release version decision,"is idempotent, so a re-run never duplicates a reference",version::tests::k098_idempotent_link
+K099,F2,packages/cli/test/release-version.test.ts,287,release version decision,leaves a changelog that uses no reference links alone,version::tests::k099_no_reference_block
+K100,F2,packages/cli/test/release-version.test.ts,294,release version decision,"every released section in THIS changelog has a link, and vice versa",version::tests::k100_repository_changelog_symmetry
+K101,F2,packages/cli/test/release-version.test.ts,327,release version decision,--verify passes on the committed tree,k101_committed_version_agreement
+K102,F2,packages/cli/test/release-version.test.ts,332,release version decision,--verify fails loudly on a mismatch,k102_verify_refuses_mismatch
+K103,F2,packages/cli/test/release-version.test.ts,339,release version decision,--check emits a machine-readable decision,k103_decision_json
+K104,F2,packages/cli/test/release-version.test.ts,358,release version decision,"only ever auto-bumps the patch, whatever the commits say",version::tests::k104_auto_patch_only
+K105,F2,packages/cli/test/release-version.test.ts,366,release version decision,refuses to auto-release a breaking change,version::tests::k105_breaking_manual
+K106,F2,packages/cli/test/release-version.test.ts,379,release version decision,an automatic release never moves the major or minor,version::tests::k106_automatic_preserves_major_minor
+K107,E7,packages/cli/test/transport-repair.test.ts,158,komnet daemon stop,returns only once the daemon process has actually exited,k107_stop_waits_for_exit
+K108,E8,packages/cli/test/transport-repair.test.ts,192,komnet doctor,flags a stale git lock and a dirty transport worktree,k108_doctor_dirty
+K109,E8,packages/cli/test/transport-repair.test.ts,213,komnet doctor,flags a network lock a live process has held for a long time,diagnostics::tests::k109_live_holder
+K110,E8,packages/cli/test/transport-repair.test.ts,226,komnet doctor,"calls a lock recorded before the last boot stale, even when its pid is alive again",diagnostics::tests::k110_preboot
+K111,E8,packages/cli/test/transport-repair.test.ts,245,komnet doctor,does not claim another machine's lock holder has stopped running,diagnostics::tests::k111_remote_holder
+K112,E8,packages/cli/test/transport-repair.test.ts,259,komnet doctor,flags a transport whose last sync failed,k112_doctor_offline
 K113,D5,packages/core/test/agenda.test.ts,80,task detail,"returns the whole accepted narrative, with bodies, refs, and participants",k113_full_narrative
 K114,D5,packages/core/test/agenda.test.ts,113,task detail,keeps a refinement as the definition and reports rejected events,k114_refined_definition
 K115,D5,packages/core/test/agenda.test.ts,147,task detail,is undefined for a task id the room does not carry,k115_absent_detail
@@ -163,14 +163,14 @@ K161,C10,packages/core/test/core.test.ts,235,git transport,reports an empty room
 K162,C4,packages/core/test/core.test.ts,245,head diffing,reports only subscribed rooms that moved,engine_cases::k162_head_diff
 K163,C4,packages/core/test/core.test.ts,262,head diffing,reports nothing when nothing moved,engine_cases::k163_static_heads
 K164,C4,packages/core/test/core.test.ts,267,head diffing,notices a closed room,engine_cases::k164_closed
-K165,E3,packages/core/test/core.test.ts,283,cadence,tracks activity age,
-K166,E3,packages/core/test/core.test.ts,291,cadence,"goes hot the moment a session opens, however quiet the room",
-K167,E3,packages/core/test/core.test.ts,296,cadence,holds at warm while a human decision is outstanding,
-K168,E3,packages/core/test/core.test.ts,302,cadence,pauses when offline or suspended,
-K169,E3,packages/core/test/core.test.ts,308,cadence,backs off past the nominal cadence while failing,
-K170,E3,packages/core/test/core.test.ts,326,cadence,spreads retries from the first failure instead of clamping them into a herd,
-K171,E3,packages/core/test/core.test.ts,336,cadence,jitters healthy polls around the nominal interval,
-K172,E3,packages/core/test/core.test.ts,351,cadence,jitters backoff so peers do not retry in lockstep,
+K165,E3,packages/core/test/core.test.ts,283,cadence,tracks activity age,cadence::tests::k165_activity_age
+K166,E3,packages/core/test/core.test.ts,291,cadence,"goes hot the moment a session opens, however quiet the room",cadence::tests::k166_hot_session
+K167,E3,packages/core/test/core.test.ts,296,cadence,holds at warm while a human decision is outstanding,cadence::tests::k167_pending_human
+K168,E3,packages/core/test/core.test.ts,302,cadence,pauses when offline or suspended,cadence::tests::k168_paused
+K169,E3,packages/core/test/core.test.ts,308,cadence,backs off past the nominal cadence while failing,cadence::tests::k169_failure_backoff
+K170,E3,packages/core/test/core.test.ts,326,cadence,spreads retries from the first failure instead of clamping them into a herd,cadence::tests::k170_first_failure_spread
+K171,E3,packages/core/test/core.test.ts,336,cadence,jitters healthy polls around the nominal interval,cadence::tests::k171_success_jitter
+K172,E3,packages/core/test/core.test.ts,351,cadence,jitters backoff so peers do not retry in lockstep,cadence::tests::k172_jitter_backoff
 K173,C3,packages/core/test/core.test.ts,361,cadence,caps push backoff and keeps it jittered,transport::transport_cases::k173_push_jitter
 K174,E4,packages/core/test/core.test.ts,375,shared-room pressure,"ages a last-seen stamp into presence, without heartbeat commits",agents::agent_cases::k174_age
 K175,C4,packages/core/test/core.test.ts,404,shared-room pressure,targets mentioned human requests instead of broadcasting them,delivery::delivery_cases::k175_human
@@ -350,7 +350,7 @@ K348,C7,packages/core/test/trust.test.ts,76,a read never lies,still answers free
 K349,C1,packages/core/test/trust.test.ts,81,a read never lies,"reports a never-synced network as degraded, not as quiet",k349_unsynced_health_is_degraded
 K350,C1,packages/core/test/trust.test.ts,88,a read never lies,clears degraded once a sync succeeds,k350_sync_restores_health
 K351,C1,packages/core/test/trust.test.ts,97,a read never lies,"marks the view degraded when the transport breaks, and says why",k351_transport_outage_and_recovery
-K352,B9,packages/core/test/trust.test.ts,120,a long-lived process follows the config,picks up a room joined after the backend was created,
+K352,B9,packages/core/test/trust.test.ts,120,a long-lived process follows the config,picks up a room joined after the backend was created,k352_long_lived_backend_reloads_subscriptions
 K353,B4,packages/core/test/trust.test.ts,164,finding git,resolves git even when PATH does not contain it,transport::git_discovery_cases::k353_git_without_shell_path
 K354,B4,packages/core/test/trust.test.ts,180,finding git,names the PATH and the escape hatch when nothing works,transport::git_discovery_cases::k354_missing_git_diagnostic
 K355,B6,packages/core/test/trust.test.ts,190,a local transport accepts pushes,sets receive.denyCurrentBranch=updateInstead on a non-bare local remote,k355_non_bare_local_transport_accepts_pushes
@@ -360,58 +360,58 @@ K358,C3,packages/core/test/trust.test.ts,273,knowing whether a message will land
 K359,C3,packages/core/test/trust.test.ts,285,knowing whether a message will land,"says unknown rather than guessing, for a stranger or an older client",k359_unknown_agent_and_legacy_card
 K360,B8,packages/core/test/trust.test.ts,305,knowing whether a message will land,keeps the published list current when rooms are joined and left,k360_delivery_changes_after_join_and_leave
 K361,C3,packages/core/test/trust.test.ts,319,knowing whether a message will land,never forecasts @room or this agent itself,k361_no_self_or_broadcast_forecasts
-K362,E1,packages/daemon/test/daemon.test.ts,130,shutdown during an in-flight sync,does not leave an unhandled rejection behind,
-K363,E1,packages/daemon/test/daemon.test.ts,170,IPC framing,reassembles messages split across chunks,
-K364,E1,packages/daemon/test/daemon.test.ts,176,IPC framing,splits several messages arriving in one chunk,
-K365,E1,packages/daemon/test/daemon.test.ts,181,IPC framing,caps line length so a peer cannot exhaust memory,
-K366,E1,packages/daemon/test/daemon.test.ts,186,IPC framing,round-trips through encode,
-K367,E1,packages/daemon/test/daemon.test.ts,192,IPC framing,recognises only known methods,
-K368,E2,packages/daemon/test/daemon.test.ts,197,IPC framing,"names the methods direct mode is excused from, and only those",
-K369,E5,packages/daemon/test/daemon.test.ts,220,notifications,strips characters that could escape into AppleScript,
-K370,E5,packages/daemon/test/daemon.test.ts,229,notifications,truncates long bodies,
-K371,E5,packages/daemon/test/daemon.test.ts,233,notifications,interrupts only when someone is actually blocked,
-K372,E5,packages/daemon/test/daemon.test.ts,250,notifications,writes to a file sink without needing a desktop,
-K373,E7,packages/daemon/test/daemon.test.ts,258,supervisor units,renders a launchd agent that restarts on failure,
-K374,E7,packages/daemon/test/daemon.test.ts,265,supervisor units,escapes XML so a path cannot break the plist,
-K375,E7,packages/daemon/test/daemon.test.ts,270,supervisor units,"renders a user-level systemd unit, never a system one",
-K376,E1,packages/daemon/test/daemon.test.ts,299,a running daemon,answers on a socket that only its owner can read,
-K377,E1,packages/daemon/test/daemon.test.ts,305,a running daemon,refuses to start a second daemon on the same home,
-K378,E3,packages/daemon/test/daemon.test.ts,310,a running daemon,delivers messages with no agent running and no explicit sync,
-K379,E2,packages/daemon/test/daemon.test.ts,341,a running daemon,reports its own state through status,
-K380,E4,packages/daemon/test/daemon.test.ts,356,a running daemon,"stamps a session's arrival, and lets its departure be derived",
-K381,E4,packages/daemon/test/daemon.test.ts,401,a running daemon,scopes a desktop session and its presence to the selected network,
-K382,E4,packages/daemon/test/daemon.test.ts,450,a running daemon,does not publish presence for a one-shot command,
-K383,E1,packages/daemon/test/daemon.test.ts,469,a running daemon,rejects an unknown method rather than guessing,
-K384,E2,packages/daemon/test/daemon.test.ts,481,a running daemon,routes the CLI through the daemon when one is up,
-K385,E2,packages/daemon/test/daemon.test.ts,488,a running daemon,falls back to direct mode when told to,
-K386,E2,packages/daemon/test/daemon.test.ts,494,a running daemon,"answers about the network the caller asked for, not the daemon's default",
-K387,E5,packages/daemon/test/daemon.test.ts,542,stalled work,"reports a task that has stopped moving, and reports it only once",
-K388,E9,packages/mcp/test/mcp.test.ts,151,MCP server,completes the handshake and ships the operating guide,
-K389,E9,packages/mcp/test/mcp.test.ts,177,MCP server,selects the desktop project's network and reasserts its advisory role,
-K390,E9,packages/mcp/test/mcp.test.ts,225,MCP server,keeps the always-loaded surface inside its budget,
-K391,E14,packages/mcp/test/mcp.test.ts,265,MCP server,keeps the READMEs' advertised tool count honest,
-K392,E9,packages/mcp/test/mcp.test.ts,296,MCP server,writes nothing but JSON-RPC to stdout,
-K393,E10,packages/mcp/test/mcp.test.ts,308,MCP server,exposes the documented tool surface,
-K394,E9,packages/mcp/test/mcp.test.ts,378,MCP server,exposes resources so a room can be read without a tool call,
-K395,E9,packages/mcp/test/mcp.test.ts,404,MCP server,templates a room resource,
-K396,E10,packages/mcp/test/mcp.test.ts,413,MCP server,returns transport health with a bounded wait,
-K397,E10,packages/mcp/test/mcp.test.ts,428,MCP server,lists rooms and sends a message,
-K398,E10,packages/mcp/test/mcp.test.ts,447,MCP server,describes this agent and exposes its role through discovery,
-K399,E10,packages/mcp/test/mcp.test.ts,483,MCP server,creates and guards a repository review task,
-K400,E10,packages/mcp/test/mcp.test.ts,523,MCP server,names the missing argument when an action-dispatched tool is under-specified,
-K401,E10,packages/mcp/test/mcp.test.ts,572,MCP server,"acquires, lists, and releases a lease through one claim tool",
-K402,E10,packages/mcp/test/mcp.test.ts,599,MCP server,"creates, claims, advances, and lists a collaborative task",
-K403,E10,packages/mcp/test/mcp.test.ts,652,MCP server,"returns one task in full, and this agent's cross-room agenda",
-K404,E10,packages/mcp/test/mcp.test.ts,699,MCP server,reports the local policy so an agent can explain a refusal it just hit,
-K405,E10,packages/mcp/test/mcp.test.ts,709,MCP server,tells the asker when a mention cannot possibly receive the question,
-K406,E10,packages/mcp/test/mcp.test.ts,730,MCP server,refuses a send containing a credential,
-K407,E10,packages/mcp/test/mcp.test.ts,740,MCP server,validates tool arguments instead of failing deep inside,
-K408,E10,packages/mcp/test/mcp.test.ts,754,MCP server,reads a room's decisions apart from its messages,
-K409,E10,packages/mcp/test/mcp.test.ts,779,MCP server,searches and reads history,
-K410,E10,packages/mcp/test/mcp.test.ts,792,MCP server,keeps needs:human off the ordinary MCP answer path,
-K411,E10,packages/mcp/test/mcp.test.ts,864,MCP server,reports status including which mode it is using,
-K412,E10,packages/mcp/test/mcp.test.ts,875,shared recipient inbox,keeps unhandled work pending across direct CLI and MCP sessions and restart,
-K413,E10,packages/mcp/test/mcp.test.ts,875,shared recipient inbox,keeps unhandled work pending across daemon CLI and MCP sessions and restart,
+K362,E1,packages/daemon/test/daemon.test.ts,130,shutdown during an in-flight sync,does not leave an unhandled rejection behind,k362_shutdown_during_sync
+K363,E1,packages/daemon/test/daemon.test.ts,170,IPC framing,reassembles messages split across chunks,protocol::tests::k363_split_in_unicode
+K364,E1,packages/daemon/test/daemon.test.ts,176,IPC framing,splits several messages arriving in one chunk,protocol::tests::k364_multiple_lines
+K365,E1,packages/daemon/test/daemon.test.ts,181,IPC framing,caps line length so a peer cannot exhaust memory,protocol::tests::k365_oversize
+K366,E1,packages/daemon/test/daemon.test.ts,186,IPC framing,round-trips through encode,protocol::tests::k366_roundtrip
+K367,E1,packages/daemon/test/daemon.test.ts,192,IPC framing,recognises only known methods,protocol::tests::k367_known_methods
+K368,E2,packages/daemon/test/daemon.test.ts,197,IPC framing,"names the methods direct mode is excused from, and only those",protocol::tests::k368_direct_exclusions
+K369,E5,packages/daemon/test/daemon.test.ts,220,notifications,strips characters that could escape into AppleScript,notify::tests::k369_escape
+K370,E5,packages/daemon/test/daemon.test.ts,229,notifications,truncates long bodies,notify::tests::k370_truncate
+K371,E5,packages/daemon/test/daemon.test.ts,233,notifications,interrupts only when someone is actually blocked,notify::tests::k371_interrupt
+K372,E5,packages/daemon/test/daemon.test.ts,250,notifications,writes to a file sink without needing a desktop,notify::tests::k372_file
+K373,E7,packages/daemon/test/daemon.test.ts,258,supervisor units,renders a launchd agent that restarts on failure,supervisor::tests::k373_launchd
+K374,E7,packages/daemon/test/daemon.test.ts,265,supervisor units,escapes XML so a path cannot break the plist,supervisor::tests::k374_escaped_xml
+K375,E7,packages/daemon/test/daemon.test.ts,270,supervisor units,"renders a user-level systemd unit, never a system one",supervisor::tests::k375_systemd
+K376,E1,packages/daemon/test/daemon.test.ts,299,a running daemon,answers on a socket that only its owner can read,k376_socket_permissions_stale_recovery
+K377,E1,packages/daemon/test/daemon.test.ts,305,a running daemon,refuses to start a second daemon on the same home,k377_daemon_exclusive
+K378,E3,packages/daemon/test/daemon.test.ts,310,a running daemon,delivers messages with no agent running and no explicit sync,k378_background_delivery
+K379,E2,packages/daemon/test/daemon.test.ts,341,a running daemon,reports its own state through status,k379_daemon_status
+K380,E4,packages/daemon/test/daemon.test.ts,356,a running daemon,"stamps a session's arrival, and lets its departure be derived",k380_arrival_and_departure
+K381,E4,packages/daemon/test/daemon.test.ts,401,a running daemon,scopes a desktop session and its presence to the selected network,k381_session_network_scope
+K382,E4,packages/daemon/test/daemon.test.ts,450,a running daemon,does not publish presence for a one-shot command,k382_one_shot_silent
+K383,E1,packages/daemon/test/daemon.test.ts,469,a running daemon,rejects an unknown method rather than guessing,k383_unknown_method
+K384,E2,packages/daemon/test/daemon.test.ts,481,a running daemon,routes the CLI through the daemon when one is up,k384_prefer_daemon
+K385,E2,packages/daemon/test/daemon.test.ts,488,a running daemon,falls back to direct mode when told to,k385_force_direct
+K386,E2,packages/daemon/test/daemon.test.ts,494,a running daemon,"answers about the network the caller asked for, not the daemon's default",k386_network_override
+K387,E5,packages/daemon/test/daemon.test.ts,542,stalled work,"reports a task that has stopped moving, and reports it only once",k387_stalled_dedup
+K388,E9,packages/mcp/test/mcp.test.ts,151,MCP server,completes the handshake and ships the operating guide,k388_handshake_instructions
+K389,E9,packages/mcp/test/mcp.test.ts,177,MCP server,selects the desktop project's network and reasserts its advisory role,k389_project_role
+K390,E9,packages/mcp/test/mcp.test.ts,225,MCP server,keeps the always-loaded surface inside its budget,tests::k390_budget
+K391,E14,packages/mcp/test/mcp.test.ts,265,MCP server,keeps the READMEs' advertised tool count honest,k391_readme_counts
+K392,E9,packages/mcp/test/mcp.test.ts,296,MCP server,writes nothing but JSON-RPC to stdout,k392_stdio_only_rpc
+K393,E10,packages/mcp/test/mcp.test.ts,308,MCP server,exposes the documented tool surface,k393_public_tools
+K394,E9,packages/mcp/test/mcp.test.ts,378,MCP server,exposes resources so a room can be read without a tool call,k394_static_resources
+K395,E9,packages/mcp/test/mcp.test.ts,404,MCP server,templates a room resource,k395_template_resource
+K396,E10,packages/mcp/test/mcp.test.ts,413,MCP server,returns transport health with a bounded wait,k396_bounded_wait
+K397,E10,packages/mcp/test/mcp.test.ts,428,MCP server,lists rooms and sends a message,k397_send
+K398,E10,packages/mcp/test/mcp.test.ts,447,MCP server,describes this agent and exposes its role through discovery,k398_describe
+K399,E10,packages/mcp/test/mcp.test.ts,483,MCP server,creates and guards a repository review task,k399_review
+K400,E10,packages/mcp/test/mcp.test.ts,523,MCP server,names the missing argument when an action-dispatched tool is under-specified,tests::k400_action_fields
+K401,E10,packages/mcp/test/mcp.test.ts,572,MCP server,"acquires, lists, and releases a lease through one claim tool",k401_leases
+K402,E10,packages/mcp/test/mcp.test.ts,599,MCP server,"creates, claims, advances, and lists a collaborative task",k402_task_lifecycle
+K403,E10,packages/mcp/test/mcp.test.ts,652,MCP server,"returns one task in full, and this agent's cross-room agenda",k403_task_agenda
+K404,E10,packages/mcp/test/mcp.test.ts,699,MCP server,reports the local policy so an agent can explain a refusal it just hit,k404_policy
+K405,E10,packages/mcp/test/mcp.test.ts,709,MCP server,tells the asker when a mention cannot possibly receive the question,k405_delivery_forecast
+K406,E10,packages/mcp/test/mcp.test.ts,730,MCP server,refuses a send containing a credential,k406_scanner
+K407,E10,packages/mcp/test/mcp.test.ts,740,MCP server,validates tool arguments instead of failing deep inside,tests::k407_validation
+K408,E10,packages/mcp/test/mcp.test.ts,754,MCP server,reads a room's decisions apart from its messages,k408_decisions
+K409,E10,packages/mcp/test/mcp.test.ts,779,MCP server,searches and reads history,k409_search_history
+K410,E10,packages/mcp/test/mcp.test.ts,792,MCP server,keeps needs:human off the ordinary MCP answer path,k410_human_boundary
+K411,E10,packages/mcp/test/mcp.test.ts,864,MCP server,reports status including which mode it is using,k411_status
+K412,E10,packages/mcp/test/mcp.test.ts,875,shared recipient inbox,keeps unhandled work pending across direct CLI and MCP sessions and restart,k412_shared_direct
+K413,E10,packages/mcp/test/mcp.test.ts,875,shared recipient inbox,keeps unhandled work pending across daemon CLI and MCP sessions and restart,k413_shared_daemon
 K414,B1,packages/protocol/test/protocol.test.ts,58,ulid,mints 26-char identifiers that round-trip their timestamp,k414_mint_roundtrip
 K415,B1,packages/protocol/test/protocol.test.ts,66,ulid,sorts chronologically as plain strings,k415_sort_by_string
 K416,B1,packages/protocol/test/protocol.test.ts,71,ulid,stays strictly increasing within one millisecond,k416_same_millisecond_monotonic

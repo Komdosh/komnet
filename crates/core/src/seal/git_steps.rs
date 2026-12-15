@@ -1,6 +1,58 @@
 use super::*;
 
 impl Network {
+    /// A killed process may leave a raw merge or half a digest in the
+    /// registered scratch worktree. Neither state ever reaches local main,
+    /// so the ordinary outbox cannot publish or rebase a partial seal.
+    pub(crate) fn repair_record_stage(&self) -> Result<bool> {
+        let stage = self.dir.join("seal-main");
+        ensure!(!stage.is_symlink(), "unexpected seal worktree symlink");
+        if !stage.try_exists()? {
+            return Ok(false);
+        }
+        if !stage.join(".git").is_file() {
+            fs::remove_dir(&stage).context("unrecognised seal worktree")?;
+            return Ok(true);
+        }
+        let gitdir = fs::canonicalize(git(&stage, &["rev-parse", "--absolute-git-dir"])?)?;
+        ensure!(
+            gitdir.starts_with(self.store().canonicalize()?.join("worktrees"))
+                && git(&stage, &["rev-parse", "--abbrev-ref", "HEAD"])? == "HEAD",
+            "expected a private detached seal worktree"
+        );
+        git(
+            &self.store(),
+            &[
+                "worktree",
+                "remove",
+                "--force",
+                stage.to_str().context("invalid stage path")?,
+            ],
+        )?;
+        Ok(true)
+    }
+    fn stage_record<T>(&self, action: impl FnOnce(PathBuf) -> Result<T>) -> Result<T> {
+        self.repair_record_stage()?;
+        let stage = self.dir.join("seal-main");
+        let base = git(&self.record(), &["rev-parse", "HEAD"])?;
+        git(
+            &self.store(),
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "--detach",
+                stage.to_str().context("invalid stage path")?,
+                &base,
+            ],
+        )?;
+        let result = action(stage);
+        let cleaned = self.repair_record_stage();
+        let value = result?;
+        cleaned?;
+        Ok(value)
+    }
+
     /// Drop only plans whose entire unpublished history changes seal controls.
     /// A single queued message, even if later removed, keeps the history intact.
     pub(crate) fn repair_seal(&self, room: &str) -> Result<usize> {
@@ -149,11 +201,19 @@ fn merge(record: &Path, revision: &str, subject: &str, controls: &[&str]) -> Res
 }
 
 impl Room<'_> {
-    fn refresh_room(&self) -> Result<Lock> {
+    fn refresh_room(&self) -> Result<exclusive::Step<'_>> {
         fetch(&self.net.store(), &self.branch)?;
-        let guard = self.net.lock()?;
+        let guard = self.step()?;
         clean_tracked(&self.tree, &self.branch)?;
-        self.net.repair_seal(self.id)?;
+        let count = self.net.repair_seal(self.id)?;
+        if count > 0
+            && let Some(gate) = self.gate
+        {
+            gate.log(format!(
+                "[{}] dropped {count} unpublished seal commit(s)",
+                self.id
+            ));
+        }
         refresh(&self.tree, &self.branch)?;
         Ok(guard)
     }
@@ -197,6 +257,12 @@ impl Room<'_> {
             if let Some(lock) = self.remote_lease()?
                 && millis(&lock.expires_at).is_some_and(|t| t > Utc::now().timestamp_millis())
             {
+                if let Some(gate) = self.gate {
+                    gate.log(format!(
+                        "[{}] seal lock held by {} until {}",
+                        self.id, lock.holder, lock.expires_at
+                    ));
+                }
                 return Ok(
                     (lock.holder == self.net.agent() && lock.token.is_some()).then_some(lock)
                 );
@@ -206,7 +272,7 @@ impl Room<'_> {
                 holder: self.net.agent().into(),
                 token: Some(uuid::Uuid::new_v4().to_string()),
                 acquired_at: now(),
-                expires_at: after(900_000),
+                expires_at: self.lease_expiry()?,
             };
             self.write_lease(&lease, "acquire")?;
             Ok(Some(lease))
@@ -222,7 +288,7 @@ impl Room<'_> {
             let _guard = self.refresh_room()?;
             self.require_lease(lease)?;
             let refreshed = Lease {
-                expires_at: after(900_000),
+                expires_at: self.lease_expiry()?,
                 ..lease.clone()
             };
             self.write_lease(&refreshed, "renew")
@@ -310,15 +376,15 @@ impl Room<'_> {
         plan: &Plan,
         lease: &Lease,
     ) -> Result<usize> {
-        let record = self.net.record();
+        let live_record = self.net.record();
         retry(5, || {
             fetch(&self.net.store(), "main")?;
             let _guard = self.refresh_room()?;
             self.require_lease(lease)?;
             self.require_plan(tx)?;
-            clean_tracked(&record, "main")?;
+            clean_tracked(&live_record, "main")?;
             let origin = "refs/remotes/origin/main";
-            rollback_on_error(&record, || {
+            self.net.stage_record(|record| {
                 // Never rebase a merge that pins the room's full history.
                 merge(&record, origin, &format!("komnet: reconcile {origin}"), &[])?;
                 let controls = [self.lock_path.as_str(), self.transaction_path.as_str()];
@@ -343,7 +409,9 @@ impl Room<'_> {
                     )?;
                 }
                 self.require_lease(lease)?;
-                push_once(&record, "main")?;
+                git(&record, &["push", "--quiet", "origin", "HEAD:main"])?;
+                let durable = git(&record, &["rev-parse", "HEAD"])?;
+                git(&live_record, &["merge", "--quiet", "--ff-only", &durable])?;
                 Ok(promoted)
             })
         })

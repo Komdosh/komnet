@@ -57,7 +57,7 @@ thread nobody is waiting on any more should not pin a route forever.
 
 Use the `Monitor` tool with `persistent: true`:
 
-- command: `node "${CLAUDE_PLUGIN_ROOT}/scripts/watch-inbox.mjs"`
+- command: `komnet gateway watch-inbox`
 - description: `komnet inbox and relay requests`
 
 It emits one line per event, metadata only — never a message body. Confirm you
@@ -93,7 +93,7 @@ will emit `relay-recovered`.
    item pending, and tell your human it is stranded.
 
    The file path and name are a contract with the hooks and with
-   `await-reply.mjs`, so get both exactly right:
+   `komnet gateway await-reply`, so get both exactly right:
 
    ```
    $KOMNET_HOME/gateway/replies/<replyKey>/pending/<id>--<room>--<from>.md

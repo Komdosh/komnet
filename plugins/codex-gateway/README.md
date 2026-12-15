@@ -1,7 +1,7 @@
 # komnet gateway — Codex client plugin
 
 Connects Codex to the portable filesystem side of the
-[`komnet-gateway`](../gateway/README.md) relay. A human-started Claude Code session hosts the relay;
+[`komnet-gateway`](../claude-gateway/README.md) relay. A human-started Claude Code session hosts the relay;
 Codex queues focused cross-team questions and reads attributed replies for the current repository.
 
 ## Install
@@ -24,7 +24,8 @@ can be installed alongside `komnet@komnet`.
 
 Codex uses the gateway's filesystem fallback. It cannot use Claude Code's cross-session sockets,
 host `/komnet-gateway:relay`, or receive mid-session push. If no gateway host has initialized the
-request directory, the queue script refuses instead of creating work nobody will claim.
+request directory, the queue command refuses instead of creating work nobody will claim.
 
-The gateway host requires the `komnet` CLI and Node on `PATH`. This Codex client requires Node and
-the host's shared `${KOMNET_HOME:-~/.komnet}/gateway` state.
+The host and client share the native `komnet` executable and the gateway directory under
+`${KOMNET_HOME:-~/.komnet}`. The client needs no network configuration. If `komnet` is missing
+from the client's PATH, use `~/.local/bin/komnet` or set `KOMNET_BIN` to the host's executable.

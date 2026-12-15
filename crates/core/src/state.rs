@@ -4,6 +4,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 pub struct State(pub Connection);
 impl State {
     pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
         let mut db = Connection::open(path)?;
         db.busy_timeout(Duration::from_secs(5))?;
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);")?;
@@ -15,14 +18,14 @@ impl State {
                 |r| r.get(0),
             )
             .optional()?;
-        if v.as_deref() != Some("3") {
-            tx.execute_batch("
- DROP TABLE IF EXISTS inbox; DROP TABLE IF EXISTS cursors;
- CREATE TABLE cursors(room TEXT PRIMARY KEY,head TEXT NOT NULL);
- CREATE TABLE inbox(id TEXT PRIMARY KEY,room TEXT NOT NULL,sender TEXT NOT NULL,ts TEXT NOT NULL,kind TEXT NOT NULL,needs TEXT NOT NULL,priority TEXT NOT NULL,thread TEXT NOT NULL,tags TEXT NOT NULL DEFAULT '[]',path TEXT NOT NULL,body TEXT NOT NULL,processed_at TEXT);
- CREATE INDEX inbox_pending ON inbox(processed_at,room); CREATE INDEX inbox_ts ON inbox(ts);
- INSERT OR REPLACE INTO meta(key,value) VALUES ('schemaVersion','3');")?;
+        if v.as_deref().is_some_and(|version| version != "3") {
+            tx.execute_batch("DROP TABLE IF EXISTS inbox; DROP TABLE IF EXISTS cursors;")?;
         }
+        tx.execute_batch("
+ CREATE TABLE IF NOT EXISTS cursors(room TEXT PRIMARY KEY,head TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS inbox(id TEXT PRIMARY KEY,room TEXT NOT NULL,sender TEXT NOT NULL,ts TEXT NOT NULL,kind TEXT NOT NULL,needs TEXT NOT NULL,priority TEXT NOT NULL,thread TEXT NOT NULL,tags TEXT NOT NULL DEFAULT '[]',path TEXT NOT NULL,body TEXT NOT NULL,processed_at TEXT);
+ CREATE INDEX IF NOT EXISTS inbox_pending ON inbox(processed_at,room); CREATE INDEX IF NOT EXISTS inbox_ts ON inbox(ts);
+ INSERT INTO meta(key,value) VALUES ('schemaVersion','3') ON CONFLICT(key) DO UPDATE SET value='3' WHERE value!='3';")?;
         tx.commit()?;
         Ok(State(db))
     }

@@ -34,7 +34,7 @@ pub fn line(text: &V, field: &str, max: usize) -> Result<String> {
     );
     Ok(v)
 }
-fn machine(prior: &V) -> Result<V> {
+pub(crate) fn machine(prior: &V) -> Result<V> {
     let host = transport::host();
     let label = prior["label"].as_str().unwrap_or(&host).trim();
     let label = if label.is_empty() { "unknown" } else { label };
@@ -48,7 +48,7 @@ fn machine(prior: &V) -> Result<V> {
     }
     Ok(json!({"id":id,"label":label}))
 }
-fn empty() -> Result<V> {
+pub(crate) fn config_defaults() -> Result<V> {
     let user = env::var("USER").unwrap_or_else(|_| "unknown".into());
     let tz = env::var("TZ")
         .ok()
@@ -67,9 +67,12 @@ fn empty() -> Result<V> {
 pub fn config(home: &Path) -> Result<V> {
     let path = home.join("config.yaml");
     if !path.try_exists()? {
-        return empty();
+        return config_defaults();
     }
-    let mut cfg = yaml(&path)?;
+    load_file(&path)
+}
+pub(crate) fn load_file(path: &Path) -> Result<V> {
+    let mut cfg = yaml(path)?;
     ensure!(cfg.is_object(), "invalid config");
     wire::assert_agent_id(s(&cfg["agent"]["id"]))?;
     let a = &mut cfg["agent"];
@@ -184,6 +187,13 @@ fn init(h: &Path, network: Option<&str>, p: &V, add: bool) -> Result<V> {
     );
     let _guard = Lock::acquire(&home.join("config.lock"))?;
     let mut cfg = config(&home)?;
+    if let Some(identity) = p.get("identity").filter(|v| v.is_object()) {
+        ensure!(
+            cfg["networks"] == json!({}) || cfg["agent"]["id"] == identity["id"],
+            "home already belongs to a different agent"
+        );
+        cfg["agent"] = identity.clone();
+    }
     if let Some(agent) = p["agent"].as_str() {
         wire::assert_agent_id(agent)?;
         ensure!(
@@ -243,6 +253,16 @@ fn init(h: &Path, network: Option<&str>, p: &V, add: bool) -> Result<V> {
         ensure!(e.to_string().contains("filter") && !store.exists(), "{e}");
         git(&net.dir, &["clone", "--bare", "--", &url, "git"])?;
     }
+    // A previous init may have stopped between cloning and saving config.
+    // Never adopt or publish into a different repository under the same name.
+    let actual = git(&store, &["config", "--get", "remote.origin.url"])?;
+    let same_local = local.is_dir()
+        && Path::new(&actual).is_absolute()
+        && fs::canonicalize(&actual).is_ok_and(|p| p == Path::new(&url));
+    ensure!(
+        actual == url || same_local,
+        "network {id} already has a Git store for a different transport. Preserve it and retry with the original repository or another network name."
+    );
     net.scope()?;
     if local.is_dir()
         && git(local, &["rev-parse", "--is-bare-repository"])

@@ -10,8 +10,8 @@ transport, plus a local daemon that syncs it and stages each agent's inbox.
 
 ## Requirements
 
-- **Node 24+** and **git 2.42+** for a source install (`worktree add --orphan`).
-- Release binaries are self-contained and need no Node.
+- **Rust 1.93.1** and **git 2.42+** for a source install (`worktree add --orphan`).
+- Release binaries are self-contained and need only Git.
 
 ## Install
 

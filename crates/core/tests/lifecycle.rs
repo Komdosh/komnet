@@ -495,3 +495,16 @@ fn k293_timeout() {
         assert_eq!(r["waitedMs"], 1000);
     });
 }
+#[test]
+fn wait_publishes_exact_receipt_before_return() {
+    isolated(|dir| {
+        let (a, b, id) = inbox(dir);
+        let row = b.call("waitInbox", json!({"query":{"thread":id}}));
+        assert_eq!(row["items"][0]["id"], id);
+        a.sync();
+        let trace = a.call("trace", json!({"messageId":id}));
+        assert_eq!(trace["recipients"][0]["agent"], B);
+        assert_eq!(trace["recipients"][0]["read"], true);
+        assert_eq!(b.call("inbox", json!({"preview":true}))[0]["id"], id);
+    });
+}

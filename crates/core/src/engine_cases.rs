@@ -181,12 +181,7 @@ fn k243_typo() {
         "approvals: {inboundWrok: never}",
         "activation: {mod: off}",
     ] {
-        assert!(
-            policy_at(doc)
-                .unwrap_err()
-                .to_string()
-                .contains("unknown key")
-        );
+        assert!(policy_at(doc).unwrap_err().to_string().contains("unknown"));
     }
 }
 #[test]
@@ -289,4 +284,37 @@ fn k176_pressure_reset() {
         pressure(&msgs, "0", None, 6),
         json!({"consecutiveAgentMessages":0,"shouldPark":false})
     );
+}
+
+#[test]
+fn missing_version_preserves_compatible_completed_inbox() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("new/agent/state.db");
+    let db = State::open(&path).unwrap();
+    db.add(
+        &json!({"header":{"id":"a","room":"room","needs":"agent"}}),
+        "entry",
+    )
+    .unwrap();
+    assert!(db.complete("a", false, false).unwrap());
+    db.0.execute("DELETE FROM meta WHERE key='schemaVersion'", [])
+        .unwrap();
+    drop(db);
+    let db = State::open(&path).unwrap();
+    assert_eq!(db.inbox(&json!({"processedOnly":true})).unwrap().len(), 1);
+    assert_eq!(db.pending(None).unwrap(), 0);
+}
+#[test]
+fn duplicate_grants_are_completely_revoked() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("approvals.json");
+    let id = wire::ulid();
+    let grant = json!({"kind":"task","room":"work","id":id,"approvedAt":now()});
+    fs::write(&path, json!({"v":1,"approvals":[grant,grant]}).to_string()).unwrap();
+    assert_eq!(policy::grants(&path).unwrap().len(), 2);
+    assert_eq!(
+        policy::approve(&path, "approveRevoke", &grant).unwrap()["revoked"],
+        true
+    );
+    assert!(policy::grants(&path).unwrap().is_empty());
 }

@@ -60,13 +60,9 @@ fn promote(record: &Path, room: &str, messages: &[V]) -> Result<Vec<Decision>> {
         highest = seq;
         let slug = wire::slugify(&title, 63).unwrap_or_else(|| format!("decision-{seq}"));
         let path = wire::decision_path(room, seq, &slug)?;
-        let supersedes = h["inReplyTo"].as_str().unwrap_or("null");
-        let text = format!(
-            "---\nv: 1\nseq: {seq}\ntitle: {}\ndecided_by: {}\ndecided_at: {}\nsource_message: {source}\nsupersedes: {supersedes}\n---\n\n{body}\n",
-            serde_json::to_string(&title)?,
-            s(&h["from"]),
-            s(&h["ts"])
-        );
+        let text = decision(
+            &json!({"seq":seq,"title":title,"decidedBy":h["from"],"decidedAt":h["ts"],"sourceMessage":source,"supersedes":h["inReplyTo"],"body":body}),
+        )?;
         add(record, &path, &text)?;
         promoted.push(Decision {
             path,
@@ -120,47 +116,76 @@ fn counts<'a>(keys: impl Iterator<Item = &'a str>) -> Vec<(&'a str, usize)> {
     result
 }
 
-fn render(
-    room: &str,
-    tx: &Transaction,
-    batch: &Batch,
-    messages: &[&V],
-    open: &[V],
-    promoted: &[Decision],
-) -> Result<String> {
-    let first = s(&messages.first().context("empty digest")?["header"]["ts"]);
-    let last = s(&messages.last().context("empty digest")?["header"]["ts"]);
-    let mut lines = vec![
-        format!("<!-- komnet-seal: {} -->", tx.id),
-        String::new(),
-        format!("# {room} — {}", batch.period),
-        String::new(),
-        format!(
-            "Sealed {} message(s) from {} to {}.",
-            messages.len(),
-            first.get(..10).context("bad date")?,
-            last.get(..10).context("bad date")?
+fn decision(input: &V) -> Result<String> {
+    Ok(format!(
+        "---\nv: 1\nseq: {}\ntitle: {}\ndecided_by: {}\ndecided_at: {}\nsource_message: {}\nsupersedes: {}\n---\n\n{}\n",
+        input["seq"].as_u64().context("missing decision sequence")?,
+        serde_json::to_string(s(&input["title"]))?,
+        s(&input["decidedBy"]),
+        s(&input["decidedAt"]),
+        s(&input["sourceMessage"]),
+        input["supersedes"].as_str().unwrap_or("null"),
+        s(&input["body"]).trim()
+    ))
+}
+struct DigestInput<'a> {
+    room: &'a str,
+    period: &'a str,
+    seal: Option<&'a str>,
+    git_range: &'a str,
+    paths: Vec<String>,
+    messages: Vec<&'a V>,
+    open: &'a [V],
+    decisions: Vec<(&'a str, &'a str)>,
+}
+fn render(input: DigestInput<'_>) -> String {
+    let DigestInput {
+        room,
+        period,
+        seal,
+        git_range,
+        paths,
+        messages,
+        open,
+        decisions,
+    } = input;
+    let mut lines = Vec::<String>::new();
+    if let Some(id) = seal {
+        lines.extend([format!("<!-- komnet-seal: {id} -->"), String::new()]);
+    }
+    let dates = match (messages.first(), messages.last()) {
+        (Some(first), Some(last)) if !s(&first["header"]["ts"]).is_empty() => format!(
+            " from {} to {}",
+            s(&first["header"]["ts"])
+                .chars()
+                .take(10)
+                .collect::<String>(),
+            s(&last["header"]["ts"])
+                .chars()
+                .take(10)
+                .collect::<String>()
         ),
+        _ => String::new(),
+    };
+    lines.extend([
+        format!("# {room} — {period}"),
+        String::new(),
+        format!("Sealed {} message(s){dates}.", messages.len()),
         String::new(),
         "## Participants".into(),
         String::new(),
-    ];
+    ]);
     for (author, count) in counts(messages.iter().map(|m| s(&m["header"]["from"]))) {
         lines.push(format!("- {author} — {count}"));
     }
     lines.extend(["".into(), "## Decisions".into(), "".into()]);
-    let included: BTreeSet<_> = batch.message_ids.iter().collect();
-    let mut any = false;
-    for d in promoted.iter().filter(|d| included.contains(&d.source)) {
-        any = true;
-        lines.push(format!(
-            "- [{}](../decisions/{})",
-            d.title,
-            d.path.rsplit('/').next().unwrap_or_default()
-        ));
-    }
-    if !any {
+    if decisions.is_empty() {
         lines.push("_None recorded in this period._".into());
+    }
+    for (title, path) in decisions {
+        let parts: Vec<_> = path.split('/').collect();
+        let link = parts[parts.len().saturating_sub(2)..].join("/");
+        lines.push(format!("- [{title}](../{link})"));
     }
     lines.extend(["".into(), "## Unresolved questions".into(), "".into()]);
     if open.is_empty() {
@@ -186,7 +211,7 @@ fn render(
     lines.extend(["".into(), "## Threads".into(), "".into()]);
     let mut threads: Vec<(&str, &V, usize)> = vec![];
     let mut positions = BTreeMap::new();
-    for &m in messages {
+    for m in &messages {
         let thread = s(&m["header"]["thread"]);
         let i = *positions.entry(thread).or_insert_with(|| {
             threads.push((thread, m, 0));
@@ -216,31 +241,63 @@ fn render(
         "".into(),
         "## Raw history".into(),
         "".into(),
-        format!(
-            "The exact raw set is pinned at room commit `{}`. The files were removed",
-            tx.source_head
-        ),
+        format!("The exact raw set is pinned at room commit `{git_range}`. The files were removed"),
         "from the working tree but remain in git history in full.".into(),
         "".into(),
     ]);
-    for chunk in messages.chunks(100) {
+    if paths.is_empty() {
+        lines.extend([
+            "```console".into(),
+            format!("git log {git_range} --diff-filter=A --name-only -- rooms/{room}/msg/"),
+            "```".into(),
+            String::new(),
+        ]);
+    }
+    for chunk in paths.chunks(100) {
         lines.push("```console".into());
         lines.push(format!(
-            "git log {} --diff-filter=A --name-only -- \\",
-            tx.source_head
+            "git log {git_range} --diff-filter=A --name-only -- \\"
         ));
-        for (i, m) in chunk.iter().enumerate() {
+        for (i, path) in chunk.iter().enumerate() {
             let continuation = if i + 1 == chunk.len() { "" } else { " \\" };
-            lines.push(format!(
-                "  {}{continuation}",
-                wire::message_path(&m["header"])?
-            ));
+            lines.push(format!("  {path}{continuation}"));
         }
         lines.extend(["```".into(), String::new()]);
     }
     lines.push(format!("Or: `komnet history {room} --since <date>`"));
     lines.push(String::new());
-    Ok(lines.join("\n"))
+    lines.join("\n")
+}
+
+pub fn render_api(name: &str, args: &[V]) -> Result<V> {
+    let input = args.first().context("missing render input")?;
+    if name == "renderDecision" {
+        return Ok(V::String(decision(input)?));
+    }
+    ensure!(name == "renderDigest", "unknown seal renderer: {name}");
+    let messages = input["messages"]
+        .as_array()
+        .context("missing digest messages")?;
+    let inferred;
+    let open = if let Some(items) = input["openQuestions"].as_array() {
+        items
+    } else {
+        inferred = unresolved_messages(messages);
+        &inferred
+    };
+    Ok(V::String(render(DigestInput {
+        room: s(&input["roomId"]),
+        period: s(&input["period"]),
+        seal: input["sealId"].as_str(),
+        git_range: s(&input["gitRange"]),
+        paths: strings(&input["sourcePaths"]).map(str::to_owned).collect(),
+        messages: messages.iter().collect(),
+        open,
+        decisions: arr(&input["decisions"])
+            .iter()
+            .map(|d| (s(&d["title"]), s(&d["path"])))
+            .collect(),
+    })))
 }
 
 pub(super) fn write(record: &Path, room: &str, tx: &Transaction, plan: &Plan) -> Result<usize> {
@@ -257,7 +314,24 @@ pub(super) fn write(record: &Path, room: &str, tx: &Transaction, plan: &Plan) ->
                     .with_context(|| format!("seal transaction is missing message {id}"))
             })
             .collect::<Result<Vec<_>>>()?;
-        let text = render(room, tx, batch, &messages, &plan.open, &promoted)?;
+        let included: BTreeSet<_> = batch.message_ids.iter().collect();
+        let text = render(DigestInput {
+            room,
+            period: &batch.period,
+            seal: Some(&tx.id),
+            git_range: &tx.source_head,
+            paths: messages
+                .iter()
+                .map(|m| wire::message_path(&m["header"]))
+                .collect::<Result<_>>()?,
+            messages,
+            open: &plan.open,
+            decisions: promoted
+                .iter()
+                .filter(|d| included.contains(&d.source))
+                .map(|d| (d.title.as_str(), d.path.as_str()))
+                .collect(),
+        });
         let file = transport::checked_path(record, &path)?;
         if file.try_exists()? {
             ensure!(

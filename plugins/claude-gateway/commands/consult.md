@@ -57,7 +57,7 @@ answer now, and stop. Do not poll.
 Run with Bash `run_in_background` — never in the foreground:
 
 ```sh
-node "${CLAUDE_PLUGIN_ROOT}/scripts/await-reply.mjs" --key <key> --expect <n> --timeout 900
+komnet gateway await-reply --key <key> --expect <n> --timeout 900
 ```
 
 `--expect` is how many rooms you asked. Exit 0 means the answers landed; exit 3

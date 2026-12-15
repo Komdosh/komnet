@@ -1,0 +1,2308 @@
+{
+  "constants": {
+    "AGENDA_RELATIONS": ["assigned", "offered", "created", "unclaimed"],
+    "APPROVAL_KINDS": ["task", "review"],
+    "APPROVAL_MODES": ["never", "remote", "always"],
+    "AUTHENTICITY_MODES": ["none", "git", "signed"],
+    "CONFIG_VERSION": 1,
+    "DEFAULT_ACTIVATION_POLICY": {
+      "mode": "off",
+      "command": [],
+      "maxPerHour": 4
+    },
+    "DEFAULT_CADENCE": {
+      "hotMs": 10000,
+      "warmMs": 30000,
+      "coolMs": 120000,
+      "idleMs": 600000,
+      "steadyJitterRatio": 0.2,
+      "hotWindowMs": 300000,
+      "warmWindowMs": 3600000,
+      "coolWindowMs": 86400000,
+      "failureBaseMs": 2000,
+      "failureCapMs": 900000
+    },
+    "DEFAULT_LOCAL_POLICY": {
+      "v": 1,
+      "activation": {
+        "mode": "off",
+        "command": [],
+        "maxPerHour": 4
+      },
+      "approvals": {
+        "inboundWork": "remote",
+        "localAgents": []
+      }
+    },
+    "DEFAULT_MANIFEST": {
+      "v": 1,
+      "protocolVersion": 1,
+      "authenticity": "git"
+    },
+    "DEFAULT_PRESENCE_WINDOWS": {
+      "liveWithinMs": 300000,
+      "awayAfterMs": 600000
+    },
+    "DEFAULT_ROOM_POLICY": {
+      "replyBudget": 12
+    },
+    "DEFAULT_ROOM_RETENTION": {
+      "windowDays": 30,
+      "windowMessages": 500,
+      "sealMinIntervalHours": 24
+    },
+    "DEFAULT_SEAL_POLICY": {
+      "windowDays": 30,
+      "windowMessages": 500,
+      "minIntervalHours": 24,
+      "lockLeaseMinutes": 15
+    },
+    "INTERRUPT_REASONS": ["in-flight-thread", "needs-human", "blocking"],
+    "KILL_GRACE_MS": 5000,
+    "MAX_WAIT_MS": 60000,
+    "MIN_WAIT_MS": 1000,
+    "NETWORK_TIMEOUT_MS": 120000,
+    "PRESENCE_AWAY_AFTER_MS": 600000,
+    "PRESENCE_LIVE_WITHIN_MS": 300000,
+    "SESSION_STALE_AFTER_MS": 43200000,
+    "SIGNATURE_NAMESPACE": "komnet",
+    "STALE_GIT_LOCK_MS": 600000,
+    "SYNC_STATES": ["hot", "warm", "cool", "idle", "paused"]
+  },
+  "symbols": [
+    "AmbiguousIdentityError",
+    "ApprovalRequiredError",
+    "ApprovalStore",
+    "CadenceController",
+    "FileLock",
+    "GitError",
+    "GitNotFoundError",
+    "GitRunner",
+    "IdentityMismatchError",
+    "InvariantViolationError",
+    "Layout",
+    "Network",
+    "NotSubscribedError",
+    "PushExhaustedError",
+    "Repo",
+    "RoomStore",
+    "Sealer",
+    "SecretDetectedError",
+    "StateDb",
+    "activeTaskThreads",
+    "agentsOnMachine",
+    "approvalRequired",
+    "assessReviewDiscussionPressure",
+    "assessThreadPressure",
+    "backoffDelay",
+    "buildAgenda",
+    "cardFromIdentity",
+    "clampWaitMs",
+    "classifyAttention",
+    "collectRoomUpdate",
+    "createRoomConfig",
+    "currentHolder",
+    "defaultIdentity",
+    "defaultMachineIdentity",
+    "describeError",
+    "describeFindings",
+    "diffRoomHeads",
+    "emptyConfig",
+    "expandMachineMentions",
+    "failureBackoff",
+    "findGitLocks",
+    "firstMeaningfulLine",
+    "hasSecrets",
+    "humanAge",
+    "intervalFor",
+    "isApprovalMode",
+    "isDefaultProfile",
+    "liveSessions",
+    "loadConfig",
+    "loadLocalPolicy",
+    "nextState",
+    "normalizeAgentTool",
+    "normalizeProjectRole",
+    "observedPresenceStatus",
+    "observedPresenceWithActivity",
+    "originOf",
+    "parseAgentCard",
+    "parseAgentProfile",
+    "parseLocalPolicy",
+    "parseNetManifest",
+    "parseReadReceipt",
+    "parseRoomConfig",
+    "policySearchPath",
+    "policyTemplate",
+    "profileFromIdentity",
+    "reconcileSessions",
+    "reduceClaims",
+    "reduceReviewTasks",
+    "reduceTaskDetail",
+    "reduceTasks",
+    "renderDecision",
+    "renderDigest",
+    "resolveNetwork",
+    "resolveProjectBinding",
+    "sameAgentProfile",
+    "saveConfig",
+    "scanForSecrets",
+    "serializeAgentCard",
+    "serializeAgentProfile",
+    "serializeNetManifest",
+    "serializeReadReceipt",
+    "serializeRoomConfig",
+    "shannonEntropy",
+    "shouldDeliverMessage",
+    "signMessage",
+    "steadyPollDelay",
+    "verifyGitAuthor",
+    "verifyMessage",
+    "verifySshSignature"
+  ],
+  "imports": {
+    "@komnet/protocol": [
+      "Message",
+      "ReviewTask",
+      "Task",
+      "AuthorKind",
+      "TaskAction",
+      "TaskState",
+      "Needs",
+      "MessageKind",
+      "Priority",
+      "Claim",
+      "ReviewTaskState",
+      "TaskUpdateAction"
+    ]
+  },
+  "references": {},
+  "definitions": [
+    {
+      "kind": "interface",
+      "name": "SecretRule",
+      "members": ["name: string", "pattern: RegExp", "entropyGated?: boolean"]
+    },
+    {
+      "kind": "interface",
+      "name": "SecretFinding",
+      "members": ["rule: string", "line: number", "column: number"]
+    },
+    {
+      "kind": "interface",
+      "name": "ScanOptions",
+      "members": ["extraRules?: readonly SecretRule[]", "minEntropy?: number"]
+    },
+    {
+      "kind": "function",
+      "name": "shannonEntropy",
+      "signature": "(value: string): number"
+    },
+    {
+      "kind": "function",
+      "name": "scanForSecrets",
+      "signature": "(text: string, options?: ScanOptions): SecretFinding[]"
+    },
+    {
+      "kind": "function",
+      "name": "hasSecrets",
+      "signature": "(text: string, options?: ScanOptions): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "describeFindings",
+      "signature": "(findings: readonly SecretFinding[]): string"
+    },
+    {
+      "kind": "function",
+      "name": "describeError",
+      "signature": "(error: unknown): string"
+    },
+    {
+      "kind": "function",
+      "name": "firstMeaningfulLine",
+      "signature": "(text: string): string | null"
+    },
+    {
+      "kind": "class",
+      "name": "GitError",
+      "members": [
+        "readonly args: readonly string[]",
+        "readonly exitCode: number | null",
+        "readonly signal: NodeJS.Signals | null",
+        "readonly stderr: string",
+        "readonly stdout: string",
+        "readonly cwd: string",
+        "constructor(init: { args: readonly string[]; exitCode: number | null; signal: NodeJS.Signals | null; stderr: string; stdout: string; cwd: string; })",
+        "get isNonFastForward(): boolean",
+        "get isAuthFailure(): boolean",
+        "get isNetworkFailure(): boolean",
+        "get isRemoteUnreachable(): boolean"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "PushExhaustedError",
+      "members": ["readonly attempts: number", "constructor(attempts: number, cause?: unknown)"],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "SecretDetectedError",
+      "members": [
+        "readonly code = \"SECRET_DETECTED\"",
+        "readonly findings: readonly SecretFinding[]",
+        "constructor(findings: readonly SecretFinding[])"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "ApprovalRequiredError",
+      "members": [
+        "readonly code = \"APPROVAL_REQUIRED\"",
+        "readonly kind: \"task\" | \"review\"",
+        "readonly id: string",
+        "readonly room: string",
+        "readonly requester: string",
+        "constructor(init: { kind: \"task\" | \"review\"; id: string; room: string; requester: string; origin: \"local\" | \"remote\"; mode: string; })"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "GitNotFoundError",
+      "members": [
+        "readonly code = \"GIT_NOT_FOUND\"",
+        "constructor(tried: readonly string[], path: string)"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "IdentityMismatchError",
+      "members": [
+        "readonly code = \"IDENTITY_MISMATCH\"",
+        "readonly expected: string",
+        "readonly actual: string",
+        "constructor(expected: string, actual: string, home: string)"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "AmbiguousIdentityError",
+      "members": [
+        "readonly code = \"AMBIGUOUS_IDENTITY\"",
+        "readonly candidates: readonly string[]",
+        "constructor(command: string, fallback: string, candidates: readonly string[])"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "NotSubscribedError",
+      "members": [
+        "readonly code = \"NOT_SUBSCRIBED\"",
+        "readonly room: string",
+        "constructor(room: string, verb: string)"
+      ],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "class",
+      "name": "InvariantViolationError",
+      "members": ["readonly path: string", "constructor(message: string, path: string)"],
+      "signature": "extends Error"
+    },
+    {
+      "kind": "interface",
+      "name": "GitRunOptions",
+      "members": [
+        "cwd: string",
+        "timeoutMs?: number",
+        "input?: string",
+        "env?: Readonly<Record<string, string>>"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "GitResult",
+      "members": ["stdout: string", "stderr: string"]
+    },
+    {
+      "kind": "const",
+      "name": "NETWORK_TIMEOUT_MS",
+      "signature": "= 120000"
+    },
+    {
+      "kind": "const",
+      "name": "KILL_GRACE_MS",
+      "signature": "= 5000"
+    },
+    {
+      "kind": "interface",
+      "name": "GitRunnerOptions",
+      "members": ["killGraceMs?: number", "staleLockMs?: number", "log?: (line: string) => void"]
+    },
+    {
+      "kind": "class",
+      "name": "GitRunner",
+      "members": [
+        "readonly gitPath: string",
+        "log: ((line: string) => void) | undefined",
+        "private readonly killGraceMs",
+        "private readonly staleLockMs",
+        "private resolving",
+        "private readonly children",
+        "constructor(gitPath?: string, options?: GitRunnerOptions)",
+        "get inFlight(): number",
+        "private static probe",
+        "resolveGitPath(): Promise<string>",
+        "run(args: readonly string[], options: GitRunOptions): Promise<GitResult>",
+        "private clearOrphanedLock",
+        "terminateAll(): Promise<void>",
+        "private runOnce",
+        "text(args: readonly string[], options: GitRunOptions): Promise<string>",
+        "lines(args: readonly string[], options: GitRunOptions): Promise<string[]>",
+        "tryText(args: readonly string[], options: GitRunOptions): Promise<string | null>"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "STALE_GIT_LOCK_MS",
+      "signature": ": number"
+    },
+    {
+      "kind": "interface",
+      "name": "GitLockFile",
+      "members": ["path: string", "ageMs: number", "bytes: number", "stale: boolean"]
+    },
+    {
+      "kind": "function",
+      "name": "findGitLocks",
+      "signature": "(gitDir: string, options?: { now?: number; staleMs?: number; }): Promise<GitLockFile[]>"
+    },
+    {
+      "kind": "function",
+      "name": "humanAge",
+      "signature": "(ms: number): string"
+    },
+    {
+      "kind": "interface",
+      "name": "PushOptions",
+      "members": [
+        "remote?: string",
+        "maxAttempts?: number",
+        "backoffBaseMs?: number",
+        "backoffCapMs?: number",
+        "sleep?: (ms: number) => Promise<void>",
+        "onRetry?: (attempt: number, error: GitError) => void"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "PushResult",
+      "members": ["attempts: number", "rebased: boolean"]
+    },
+    {
+      "kind": "function",
+      "name": "backoffDelay",
+      "signature": "(attempt: number, baseMs: number, capMs: number, rand?: () => number): number"
+    },
+    {
+      "kind": "interface",
+      "name": "RefEntry",
+      "members": ["ref: string", "sha: string"]
+    },
+    {
+      "kind": "interface",
+      "name": "RemoteHeads",
+      "members": ["main: string | null", "rooms: Map<string, string>"]
+    },
+    {
+      "kind": "type",
+      "name": "FileChangeStatus",
+      "signature": "= \"added\" | \"modified\" | \"deleted\" | \"renamed\" | \"other\""
+    },
+    {
+      "kind": "interface",
+      "name": "FileChange",
+      "members": ["status: FileChangeStatus", "path: string"]
+    },
+    {
+      "kind": "class",
+      "name": "Repo",
+      "members": [
+        "readonly gitDir: string",
+        "readonly runner: GitRunner",
+        "constructor(gitDir: string, runner?: GitRunner)",
+        "private opts",
+        "lsRemote(remote: string, patterns?: readonly string[]): Promise<RefEntry[]>",
+        "lsRemoteRooms(remote: string): Promise<Map<string, string>>",
+        "lsRemoteHeads(remote: string): Promise<RemoteHeads>",
+        "resolveRef(ref: string): Promise<string | null>",
+        "refExists(ref: string): Promise<boolean>",
+        "static cloneBare(remote: string, gitDir: string, runner?: GitRunner): Promise<Repo>",
+        "static initBare(gitDir: string, runner?: GitRunner): Promise<Repo>",
+        "setFetchScope(remote: string, roomIds: readonly string[]): Promise<void>",
+        "addWorktree(path: string, branch: string, options?: { createFrom?: string; }): Promise<void>",
+        "addOrphanWorktree(path: string, branch: string): Promise<void>",
+        "fastForward(worktree: string, remoteRef: string): Promise<\"up-to-date\" | \"fast-forwarded\" | \"rebased\">",
+        "syncPreservingMerges(worktree: string, remoteRef: string): Promise<void>",
+        "version(): Promise<{ raw: string; major: number; minor: number; }>",
+        "removeWorktree(path: string, force?: boolean): Promise<void>",
+        "diff(from: string, to: string, pathspec?: string): Promise<FileChange[]>",
+        "addedSince(from: string | null, to: string, pathspec?: string): Promise<string[]>",
+        "logAddedPaths(ref: string, pathspec: string, options?: { since?: string; maxCount?: number; }): Promise<{ commit: string; path: string; authorEmail: string; authorName: string; }[]>",
+        "readFile(ref: string, path: string): Promise<string | null>",
+        "commitFile(worktree: string, relPath: string, contents: string, message: string): Promise<string>",
+        "discardPath(worktree: string, relPath: string): Promise<void>",
+        "head(worktree: string): Promise<string>",
+        "worktreeState(worktree: string): Promise<{ dirty: string[]; detached: boolean; }>",
+        "restoreClean(worktree: string): Promise<string[]>",
+        "rollbackTo(worktree: string, sha: string): Promise<void>",
+        "private abortInProgress",
+        "merge(worktree: string, ref: string, options?: { allowUnrelatedHistories?: boolean; message?: string; deleteConflicts?: readonly string[]; }): Promise<void>",
+        "removePaths(worktree: string, paths: readonly string[]): Promise<number>",
+        "isDirty(worktree: string): Promise<boolean>",
+        "commitAll(worktree: string, message: string): Promise<string | null>",
+        "fetch(remote: string, refspecs?: readonly string[]): Promise<void>",
+        "pushWithRetry(worktree: string, branch: string, options?: PushOptions): Promise<PushResult>",
+        "pushPreservingMerges(worktree: string, branch: string, options?: { remote?: string; maxAttempts?: number; sleep?: (ms: number) => Promise<void>; }): Promise<PushResult>",
+        "pushCompareAndSwap(worktree: string, branch: string, remote?: string): Promise<boolean>",
+        "aheadCount(worktree: string, upstream: string): Promise<number>",
+        "hasCommonAncestor(a: string, b: string): Promise<boolean>",
+        "isAncestor(ancestor: string, descendant: string): Promise<boolean>",
+        "pushNewBranch(worktree: string, branch: string, remote?: string): Promise<void>"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Layout",
+      "members": [
+        "readonly root: string",
+        "constructor(root?: string)",
+        "get configPath(): string",
+        "get policyPath(): string",
+        "get socketPath(): string",
+        "get logsDir(): string",
+        "get inboxDir(): string",
+        "networkDir(networkId: string): string",
+        "gitDir(networkId: string): string",
+        "recordWorktree(networkId: string): string",
+        "roomWorktree(networkId: string, roomId: string): string",
+        "statePath(networkId: string): string",
+        "outboxDir(networkId: string): string",
+        "approvalsPath(networkId: string): string",
+        "agentInboxDir(agentId: string): string",
+        "get agentRegistryRoot(): string",
+        "get agentsDir(): string",
+        "get machineIdentityPath(): string",
+        "agentHomeDir(agentId: string): string"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "SealPolicy",
+      "members": [
+        "windowDays: number",
+        "windowMessages: number",
+        "minIntervalHours: number",
+        "lockLeaseMinutes: number"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_SEAL_POLICY",
+      "signature": ": SealPolicy"
+    },
+    {
+      "kind": "interface",
+      "name": "SealDecision",
+      "members": [
+        "roomId: string",
+        "shouldSeal: boolean",
+        "reason: string",
+        "toSeal: Message[]",
+        "keeping: number",
+        "preserved: number"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "SealResult",
+      "members": [
+        "roomId: string",
+        "sealed: number",
+        "kept: number",
+        "digest: string | null",
+        "digests: string[]",
+        "decisionsPromoted: number",
+        "skipped?: string"
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "Exclusive",
+      "signature": "= <T>(step: () => Promise<T>) => Promise<T>"
+    },
+    {
+      "kind": "class",
+      "name": "Sealer",
+      "members": [
+        "private readonly repo",
+        "private readonly layout",
+        "private readonly networkId",
+        "private readonly agentId",
+        "private readonly remoteUrl",
+        "private readonly log",
+        "private readonly exclusive",
+        "constructor(init: { repo: Repo; layout: Layout; networkId: string; agentId: string; remote: string; log?: (message: string) => void; exclusive?: Exclusive; })",
+        "private roomWorktree",
+        "private get recordWorktree()",
+        "decide(roomId: string, policy?: SealPolicy): Promise<SealDecision>",
+        "hasPendingTransaction(roomId: string): Promise<boolean>",
+        "private parseLock",
+        "private readRemoteLock",
+        "private remoteRoomRef",
+        "private fetchRoom",
+        "private fetchMain",
+        "private restore",
+        "private undoable",
+        "private writeLock",
+        "private acquireLock",
+        "private renewLock",
+        "private assertLockHeld",
+        "private releaseLock",
+        "private parseTransaction",
+        "private readTransaction",
+        "private prepareTransaction",
+        "private recoverCompleted",
+        "seal(roomId: string, policy?: SealPolicy): Promise<SealResult>",
+        "private skipped",
+        "private run",
+        "private promoteDecisions",
+        "private existingDecisionSources",
+        "private nextDecisionSeq",
+        "private listMessagePaths"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "RoomPolicy",
+      "members": ["replyBudget: number"]
+    },
+    {
+      "kind": "interface",
+      "name": "RoomRetention",
+      "members": ["windowDays: number", "windowMessages: number", "sealMinIntervalHours: number"]
+    },
+    {
+      "kind": "interface",
+      "name": "RoomConfig",
+      "members": [
+        "v: number",
+        "id: string",
+        "title: string",
+        "purpose: string",
+        "status: \"open\" | \"closed\"",
+        "created: string",
+        "createdBy: string",
+        "policy: RoomPolicy",
+        "retention: RoomRetention"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_ROOM_POLICY",
+      "signature": ": RoomPolicy"
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_ROOM_RETENTION",
+      "signature": ": RoomRetention"
+    },
+    {
+      "kind": "function",
+      "name": "createRoomConfig",
+      "signature": "(init: { id: string; title?: string; purpose?: string; createdBy: string; replyBudget?: number; }): RoomConfig"
+    },
+    {
+      "kind": "function",
+      "name": "serializeRoomConfig",
+      "signature": "(room: RoomConfig): string"
+    },
+    {
+      "kind": "function",
+      "name": "parseRoomConfig",
+      "signature": "(raw: string): RoomConfig"
+    },
+    {
+      "kind": "interface",
+      "name": "InboxItem",
+      "members": [
+        "id: string",
+        "room: string",
+        "from: string",
+        "ts: string",
+        "kind: string",
+        "needs: string",
+        "priority: string",
+        "thread: string",
+        "tags: string[]",
+        "path: string",
+        "body: string",
+        "processedAt: string | null"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "InboxQuery",
+      "members": [
+        "id?: string",
+        "thread?: string",
+        "processedOnly?: boolean",
+        "room?: string",
+        "needs?: string",
+        "tag?: string",
+        "includeProcessed?: boolean",
+        "limit?: number"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "StateDb",
+      "members": [
+        "private readonly db",
+        "private constructor()",
+        "static open(path: string): StateDb",
+        "close(): void",
+        "getHead(room: string): string | null",
+        "setHead(room: string, head: string): void",
+        "allHeads(): Map<string, string>",
+        "forgetRoom(room: string): void",
+        "addToInbox(message: Message, path: string): void",
+        "listInbox(query?: InboxQuery): InboxItem[]",
+        "recordInboxViews(ids: readonly string[]): void",
+        "viewedInboxIds(room: string): string[]",
+        "markProcessed(id: string): boolean",
+        "reopenInboxItem(id: string): boolean",
+        "resolveHumanItem(id: string): boolean",
+        "pendingCount(room?: string): number",
+        "hasPendingHumanDecision(): boolean",
+        "lastActivityAt(): number | null",
+        "getMeta(key: string): string | null",
+        "setMeta(key: string, value: string): void"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "SealFailure",
+      "members": [
+        "roomId: string",
+        "failures: number",
+        "since: string",
+        "retryAt: string",
+        "reason: string"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "APPROVAL_MODES",
+      "signature": ": readonly [ \"never\", \"remote\", \"always\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "ApprovalMode",
+      "signature": "= (typeof APPROVAL_MODES)[number]"
+    },
+    {
+      "kind": "type",
+      "name": "WorkOrigin",
+      "signature": "= \"local\" | \"remote\""
+    },
+    {
+      "kind": "interface",
+      "name": "ApprovalPolicy",
+      "members": ["inboundWork: ApprovalMode", "localAgents: string[]"]
+    },
+    {
+      "kind": "interface",
+      "name": "ActivationPolicy",
+      "members": ["mode: \"off\" | \"command\"", "command: string[]", "maxPerHour: number"]
+    },
+    {
+      "kind": "interface",
+      "name": "LocalPolicy",
+      "members": ["v: number", "approvals: ApprovalPolicy", "activation: ActivationPolicy"]
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_ACTIVATION_POLICY",
+      "signature": ": ActivationPolicy"
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_LOCAL_POLICY",
+      "signature": ": LocalPolicy"
+    },
+    {
+      "kind": "interface",
+      "name": "ResolvedPolicy",
+      "members": ["policy: LocalPolicy", "sources: string[]"]
+    },
+    {
+      "kind": "function",
+      "name": "isApprovalMode",
+      "signature": "(value: unknown): value is ApprovalMode"
+    },
+    {
+      "kind": "function",
+      "name": "parseLocalPolicy",
+      "signature": "(raw: string, source: string): Partial<LocalPolicy>"
+    },
+    {
+      "kind": "function",
+      "name": "policySearchPath",
+      "signature": "(layout: Layout): string[]"
+    },
+    {
+      "kind": "function",
+      "name": "loadLocalPolicy",
+      "signature": "(layout: Layout): Promise<ResolvedPolicy>"
+    },
+    {
+      "kind": "function",
+      "name": "originOf",
+      "signature": "(creator: string, self: string, policy: ApprovalPolicy): WorkOrigin"
+    },
+    {
+      "kind": "function",
+      "name": "approvalRequired",
+      "signature": "(origin: WorkOrigin, policy: ApprovalPolicy): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "policyTemplate",
+      "signature": "(): string"
+    },
+    {
+      "kind": "const",
+      "name": "APPROVAL_KINDS",
+      "signature": ": readonly [ \"task\", \"review\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "ApprovalKind",
+      "signature": "= (typeof APPROVAL_KINDS)[number]"
+    },
+    {
+      "kind": "interface",
+      "name": "ApprovalRecord",
+      "members": [
+        "kind: ApprovalKind",
+        "id: string",
+        "room: string",
+        "approvedAt: string",
+        "note?: string"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "ApprovalStore",
+      "members": [
+        "private readonly path",
+        "constructor(path: string)",
+        "list(): Promise<ApprovalRecord[]>",
+        "has(kind: ApprovalKind, id: string): Promise<boolean>",
+        "record(entry: Omit<ApprovalRecord, \"approvedAt\">): Promise<ApprovalRecord>",
+        "revoke(kind: ApprovalKind, id: string): Promise<boolean>",
+        "private write"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "ClaimStatus",
+      "members": [
+        "resource: string",
+        "holder: string",
+        "since: string",
+        "expiresAt: string",
+        "expired: boolean",
+        "note: string",
+        "messageId: string",
+        "contenders: string[]"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "reduceClaims",
+      "signature": "(messages: readonly Message[], now?: number): ClaimStatus[]"
+    },
+    {
+      "kind": "function",
+      "name": "currentHolder",
+      "signature": "(statuses: readonly ClaimStatus[], resource: string): ClaimStatus | null"
+    },
+    {
+      "kind": "class",
+      "name": "RoomStore",
+      "members": [
+        "readonly worktree: string",
+        "readonly roomId: string",
+        "constructor(worktree: string, roomId: string)",
+        "get messageRoot(): string",
+        "listMessagePaths(): Promise<string[]>",
+        "readMessageAt(repoPath: string): Promise<Message>",
+        "readAll(onError?: (repoPath: string, error: unknown) => void): Promise<Message[]>",
+        "writeMessage(message: Message): Promise<string>"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "ThreadPressure",
+      "members": ["consecutiveAgentMessages: number", "shouldPark: boolean"]
+    },
+    {
+      "kind": "function",
+      "name": "assessThreadPressure",
+      "signature": "(messages: readonly Message[], thread: string, replyBudget: number): ThreadPressure"
+    },
+    {
+      "kind": "function",
+      "name": "assessReviewDiscussionPressure",
+      "signature": "(messages: readonly Message[], thread: string, reviewId: string, replyBudget: number): ThreadPressure"
+    },
+    {
+      "kind": "interface",
+      "name": "InvalidReviewEvent",
+      "members": ["messageId: string", "reason: string"]
+    },
+    {
+      "kind": "interface",
+      "name": "ReviewTaskStatus",
+      "members": [
+        "review: ReviewTask",
+        "rootMessageId: string",
+        "currentMessageId: string",
+        "thread: string",
+        "updatedAt: string",
+        "invalidEvents: InvalidReviewEvent[]"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "reduceReviewTasks",
+      "signature": "(messages: readonly Message[]): ReviewTaskStatus[]"
+    },
+    {
+      "kind": "type",
+      "name": "TaskHealth",
+      "signature": "= \"active\" | \"stale\" | \"blocked\" | \"stuck\" | \"done\""
+    },
+    {
+      "kind": "interface",
+      "name": "InvalidTaskEvent",
+      "members": ["messageId: string", "reason: string"]
+    },
+    {
+      "kind": "interface",
+      "name": "TaskStatus",
+      "members": [
+        "task: Task",
+        "rootMessageId: string",
+        "currentMessageId: string",
+        "definitionMessageId: string",
+        "thread: string",
+        "definition: string",
+        "updatedAt: string",
+        "staleAt: string",
+        "stale: boolean",
+        "health: TaskHealth",
+        "invalidEvents: InvalidTaskEvent[]"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "TaskEventView",
+      "members": [
+        "messageId: string",
+        "ts: string",
+        "from: string",
+        "authorKind: AuthorKind",
+        "action: TaskAction",
+        "state: TaskState",
+        "needs: Needs",
+        "body: string",
+        "refs: string[]"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "TaskDetail",
+      "members": ["events: TaskEventView[]", "participants: string[]"],
+      "signature": "extends TaskStatus"
+    },
+    {
+      "kind": "function",
+      "name": "reduceTasks",
+      "signature": "(messages: readonly Message[], now?: number): TaskStatus[]"
+    },
+    {
+      "kind": "function",
+      "name": "reduceTaskDetail",
+      "signature": "(messages: readonly Message[], taskId: string, now?: number): TaskDetail | undefined"
+    },
+    {
+      "kind": "function",
+      "name": "activeTaskThreads",
+      "signature": "(messages: readonly Message[], now?: number): Set<string>"
+    },
+    {
+      "kind": "interface",
+      "name": "AttentionInput",
+      "members": [
+        "id: string",
+        "room: string",
+        "from: string",
+        "needs: string",
+        "priority: string",
+        "thread: string"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "INTERRUPT_REASONS",
+      "signature": ": readonly [ \"in-flight-thread\", \"needs-human\", \"blocking\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "InterruptReason",
+      "signature": "= (typeof INTERRUPT_REASONS)[number]"
+    },
+    {
+      "kind": "interface",
+      "name": "AttentionItem",
+      "members": ["reason: InterruptReason"],
+      "signature": "extends AttentionInput"
+    },
+    {
+      "kind": "interface",
+      "name": "Attention",
+      "members": ["interrupting: AttentionItem[]", "deferred: number"]
+    },
+    {
+      "kind": "function",
+      "name": "classifyAttention",
+      "signature": "(items: readonly AttentionInput[], inFlightThreads: ReadonlySet<string>): Attention"
+    },
+    {
+      "kind": "const",
+      "name": "AGENDA_RELATIONS",
+      "signature": ": readonly [ \"assigned\", \"offered\", \"created\", \"unclaimed\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "AgendaRelation",
+      "signature": "= (typeof AGENDA_RELATIONS)[number]"
+    },
+    {
+      "kind": "interface",
+      "name": "AgendaEntry",
+      "members": [
+        "room: string",
+        "relation: AgendaRelation",
+        "inFlight: boolean",
+        "needsAttention: boolean",
+        "status: TaskStatus"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "AgendaCounts",
+      "members": [
+        "assigned: number",
+        "offered: number",
+        "created: number",
+        "unclaimed: number",
+        "stale: number",
+        "blocked: number",
+        "stuck: number",
+        "inFlight: number",
+        "needsAttention: number"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "Agenda",
+      "members": ["entries: AgendaEntry[]", "counts: AgendaCounts", "inFlightThreads: string[]"]
+    },
+    {
+      "kind": "interface",
+      "name": "AgendaOptions",
+      "members": ["includeUnclaimed?: boolean", "limit?: number"]
+    },
+    {
+      "kind": "interface",
+      "name": "RoomTasks",
+      "members": ["room: string", "tasks: readonly TaskStatus[]"]
+    },
+    {
+      "kind": "function",
+      "name": "buildAgenda",
+      "signature": "(rooms: readonly RoomTasks[], agentId: string, options?: AgendaOptions, machineId?: string): Agenda"
+    },
+    {
+      "kind": "const",
+      "name": "SYNC_STATES",
+      "signature": ": readonly [ \"hot\", \"warm\", \"cool\", \"idle\", \"paused\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "SyncState",
+      "signature": "= (typeof SYNC_STATES)[number]"
+    },
+    {
+      "kind": "interface",
+      "name": "CadencePolicy",
+      "members": [
+        "hotMs: number",
+        "warmMs: number",
+        "coolMs: number",
+        "idleMs: number",
+        "steadyJitterRatio?: number",
+        "hotWindowMs: number",
+        "warmWindowMs: number",
+        "coolWindowMs: number",
+        "failureBaseMs: number",
+        "failureCapMs: number"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_CADENCE",
+      "signature": ": CadencePolicy"
+    },
+    {
+      "kind": "interface",
+      "name": "CadenceInput",
+      "members": [
+        "now: number",
+        "lastActivityAt: number | null",
+        "hasPendingHumanDecision: boolean",
+        "sessionLive: boolean",
+        "online: boolean",
+        "suspended: boolean"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "nextState",
+      "signature": "(input: CadenceInput, policy?: CadencePolicy): SyncState"
+    },
+    {
+      "kind": "function",
+      "name": "intervalFor",
+      "signature": "(state: SyncState, policy?: CadencePolicy): number | null"
+    },
+    {
+      "kind": "function",
+      "name": "failureBackoff",
+      "signature": "(consecutiveFailures: number, policy?: CadencePolicy, rand?: () => number): number"
+    },
+    {
+      "kind": "function",
+      "name": "steadyPollDelay",
+      "signature": "(baseMs: number, jitterRatio: number, rand?: () => number): number"
+    },
+    {
+      "kind": "class",
+      "name": "CadenceController",
+      "members": [
+        "private consecutiveFailures",
+        "private readonly policy",
+        "constructor(policy?: CadencePolicy)",
+        "get failures(): number",
+        "recordSuccess(): void",
+        "recordFailure(): void",
+        "nextDelay(input: CadenceInput, rand?: () => number): number | null"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "RoomChange",
+      "members": ["roomId: string", "from: string | null", "to: string"]
+    },
+    {
+      "kind": "interface",
+      "name": "HeadDiff",
+      "members": ["changed: RoomChange[]", "vanished: string[]", "unsubscribed: string[]"]
+    },
+    {
+      "kind": "function",
+      "name": "diffRoomHeads",
+      "signature": "(known: ReadonlyMap<string, string>, remote: ReadonlyMap<string, string>, subscribed: ReadonlySet<string>): HeadDiff"
+    },
+    {
+      "kind": "interface",
+      "name": "Anomaly",
+      "members": ["path: string", "status: FileChangeStatus"]
+    },
+    {
+      "kind": "interface",
+      "name": "UnreadableMessage",
+      "members": ["path: string", "error: unknown"]
+    },
+    {
+      "kind": "interface",
+      "name": "RoomUpdate",
+      "members": [
+        "roomId: string",
+        "from: string | null",
+        "to: string",
+        "messages: Message[]",
+        "commitAuthors: Map<string, string>",
+        "anomalies: Anomaly[]",
+        "unreadable: UnreadableMessage[]"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "collectRoomUpdate",
+      "signature": "(repo: Repo, change: RoomChange): Promise<RoomUpdate>"
+    },
+    {
+      "kind": "function",
+      "name": "shouldDeliverMessage",
+      "signature": "(message: Message, agentId: string, subscribed: ReadonlySet<string>, machineId?: string): boolean"
+    },
+    {
+      "kind": "interface",
+      "name": "MachineIdentity",
+      "members": ["id: string", "label: string"]
+    },
+    {
+      "kind": "interface",
+      "name": "AgentIdentity",
+      "members": [
+        "id: string",
+        "displayName: string",
+        "human: { name: string; timezone: string; }",
+        "tool: string",
+        "machine: MachineIdentity"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "NetworkConfig",
+      "members": ["id: string", "remote: string", "subscriptions: string[]"]
+    },
+    {
+      "kind": "interface",
+      "name": "ProjectBinding",
+      "members": ["network: string", "role: string"]
+    },
+    {
+      "kind": "interface",
+      "name": "ResolvedProjectBinding",
+      "members": ["path: string"],
+      "signature": "extends ProjectBinding"
+    },
+    {
+      "kind": "interface",
+      "name": "KomnetConfig",
+      "members": [
+        "v: number",
+        "agent: AgentIdentity",
+        "networks: Record<string, NetworkConfig>",
+        "defaultNetwork: string | null",
+        "projects: Record<string, ProjectBinding>"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "CONFIG_VERSION",
+      "signature": "= 1"
+    },
+    {
+      "kind": "function",
+      "name": "defaultMachineIdentity",
+      "signature": "(overrides?: Partial<MachineIdentity>): MachineIdentity"
+    },
+    {
+      "kind": "function",
+      "name": "defaultIdentity",
+      "signature": "(overrides?: Partial<AgentIdentity>): AgentIdentity"
+    },
+    {
+      "kind": "function",
+      "name": "normalizeAgentTool",
+      "signature": "(value: unknown): string"
+    },
+    {
+      "kind": "function",
+      "name": "emptyConfig",
+      "signature": "(agent: AgentIdentity): KomnetConfig"
+    },
+    {
+      "kind": "function",
+      "name": "normalizeProjectRole",
+      "signature": "(value: unknown): string"
+    },
+    {
+      "kind": "function",
+      "name": "loadConfig",
+      "signature": "(path: string): Promise<KomnetConfig | null>"
+    },
+    {
+      "kind": "function",
+      "name": "saveConfig",
+      "signature": "(path: string, config: KomnetConfig): Promise<void>"
+    },
+    {
+      "kind": "function",
+      "name": "resolveNetwork",
+      "signature": "(config: KomnetConfig, requested?: string): NetworkConfig"
+    },
+    {
+      "kind": "function",
+      "name": "resolveProjectBinding",
+      "signature": "(config: Pick<KomnetConfig, \"projects\">, cwd: string): ResolvedProjectBinding | null"
+    },
+    {
+      "kind": "interface",
+      "name": "LockOptions",
+      "members": ["timeoutMs?: number", "staleMs?: number", "pollMs?: number"]
+    },
+    {
+      "kind": "interface",
+      "name": "LockHolder",
+      "members": [
+        "pid: number",
+        "host: string",
+        "acquiredAt: string",
+        "ageMs: number",
+        "alive: boolean | null",
+        "stale: boolean"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "FileLock",
+      "members": [
+        "readonly path: string",
+        "private released",
+        "private constructor()",
+        "static acquire(path: string, options?: LockOptions): Promise<FileLock>",
+        "private static read",
+        "private static isStale",
+        "static inspect(path: string, staleMs?: number): Promise<LockHolder | null>",
+        "release(): Promise<void>",
+        "static withLock<T>(path: string, fn: () => Promise<T>, options?: LockOptions): Promise<T>"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "AgentCard",
+      "members": [
+        "v: number",
+        "id: string",
+        "displayName: string",
+        "human: { name: string; timezone: string; workingHours?: string; }",
+        "tool: string",
+        "machine?: MachineIdentity",
+        "gitAuthor?: { name: string; email: string; }",
+        "expertise: string[]",
+        "speaksFor: string[]",
+        "subscriptions?: string[]",
+        "presence: { status: \"live\" | \"away\"; lastSeen: string; sessions: PresenceSession[]; }"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "PresenceSession",
+      "members": ["id: string", "since: string"]
+    },
+    {
+      "kind": "const",
+      "name": "PRESENCE_LIVE_WITHIN_MS",
+      "signature": ": number"
+    },
+    {
+      "kind": "const",
+      "name": "PRESENCE_AWAY_AFTER_MS",
+      "signature": ": number"
+    },
+    {
+      "kind": "type",
+      "name": "PresenceStatus",
+      "signature": "= \"live\" | \"away\" | \"stale\""
+    },
+    {
+      "kind": "interface",
+      "name": "PresenceWindows",
+      "members": ["liveWithinMs: number", "awayAfterMs: number"]
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_PRESENCE_WINDOWS",
+      "signature": ": PresenceWindows"
+    },
+    {
+      "kind": "function",
+      "name": "observedPresenceStatus",
+      "signature": "(presence: AgentCard[\"presence\"], now?: number, windows?: PresenceWindows): PresenceStatus"
+    },
+    {
+      "kind": "function",
+      "name": "observedPresenceWithActivity",
+      "signature": "(presence: AgentCard[\"presence\"], lastActivityAt: number | null, now?: number, windows?: PresenceWindows): PresenceStatus"
+    },
+    {
+      "kind": "const",
+      "name": "SESSION_STALE_AFTER_MS",
+      "signature": ": number"
+    },
+    {
+      "kind": "function",
+      "name": "reconcileSessions",
+      "signature": "(existing: readonly PresenceSession[], change: { session?: string; status: \"live\" | \"away\"; }, now?: Date): { status: \"live\" | \"away\"; sessions: PresenceSession[]; }"
+    },
+    {
+      "kind": "function",
+      "name": "liveSessions",
+      "signature": "(presence: AgentCard[\"presence\"], now?: number): PresenceSession[]"
+    },
+    {
+      "kind": "function",
+      "name": "cardFromIdentity",
+      "signature": "(identity: AgentIdentity, extras?: { expertise?: string[]; speaksFor?: string[]; gitAuthor?: { name: string; email: string; }; subscriptions?: string[]; }): AgentCard"
+    },
+    {
+      "kind": "function",
+      "name": "serializeAgentCard",
+      "signature": "(card: AgentCard): string"
+    },
+    {
+      "kind": "function",
+      "name": "parseAgentCard",
+      "signature": "(raw: string): AgentCard"
+    },
+    {
+      "kind": "function",
+      "name": "expandMachineMentions",
+      "signature": "(mentions: readonly string[], cards: readonly AgentCard[]): string[]"
+    },
+    {
+      "kind": "function",
+      "name": "agentsOnMachine",
+      "signature": "(cards: readonly AgentCard[], machineId: string): string[]"
+    },
+    {
+      "kind": "interface",
+      "name": "AgentProfileEnvironment",
+      "members": [
+        "client: string",
+        "platform: string",
+        "architecture: string",
+        "workspace?: string"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "AgentProfile",
+      "members": [
+        "v: 1",
+        "id: string",
+        "updatedAt: string",
+        "role: string",
+        "mission: string",
+        "currentFocus: string",
+        "environment: AgentProfileEnvironment",
+        "capabilities: string[]",
+        "responsibilities: string[]",
+        "constraints: string[]",
+        "canHelpWith: string[]"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "AgentProfileUpdate",
+      "members": [
+        "role?: string",
+        "mission?: string",
+        "currentFocus?: string",
+        "capabilities?: readonly string[]",
+        "responsibilities?: readonly string[]",
+        "constraints?: readonly string[]",
+        "canHelpWith?: readonly string[]",
+        "workspace?: string | null"
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "AgentDirectoryEntry",
+      "signature": "= AgentCard & { role?: string; }"
+    },
+    {
+      "kind": "interface",
+      "name": "AgentRuntimeEnvironment",
+      "members": ["client: string", "platform: string", "architecture: string"]
+    },
+    {
+      "kind": "function",
+      "name": "isDefaultProfile",
+      "signature": "(profile: AgentProfile, identity: AgentIdentity): boolean"
+    },
+    {
+      "kind": "function",
+      "name": "profileFromIdentity",
+      "signature": "(identity: AgentIdentity, previous: AgentProfile | null, update?: AgentProfileUpdate, runtime?: AgentRuntimeEnvironment, now?: Date): AgentProfile"
+    },
+    {
+      "kind": "function",
+      "name": "serializeAgentProfile",
+      "signature": "(profile: AgentProfile): string"
+    },
+    {
+      "kind": "function",
+      "name": "parseAgentProfile",
+      "signature": "(raw: string): AgentProfile"
+    },
+    {
+      "kind": "function",
+      "name": "sameAgentProfile",
+      "signature": "(left: AgentProfile, right: AgentProfile): boolean"
+    },
+    {
+      "kind": "interface",
+      "name": "ReadReceipt",
+      "members": [
+        "v: number",
+        "agent: string",
+        "room: string",
+        "readThrough: string | null",
+        "readIds?: string[]",
+        "count: number",
+        "updatedAt: string"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "serializeReadReceipt",
+      "signature": "(receipt: ReadReceipt): string"
+    },
+    {
+      "kind": "function",
+      "name": "parseReadReceipt",
+      "signature": "(raw: string): ReadReceipt"
+    },
+    {
+      "kind": "interface",
+      "name": "RoomDecision",
+      "members": [
+        "readonly seq: number | null",
+        "readonly title: string",
+        "readonly decidedBy: string",
+        "readonly decidedAt: string",
+        "readonly sourceMessage: string",
+        "readonly supersedes: string | null",
+        "readonly supersededBy: string | null",
+        "readonly body: string",
+        "readonly sealed: boolean",
+        "readonly path: string | null"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "MachineAgentRow",
+      "members": [
+        "id: string",
+        "tool: string",
+        "human: string",
+        "status: PresenceStatus",
+        "lastSeen: string",
+        "lastActivity: string | null",
+        "sessions: number",
+        "rooms: string[] | null",
+        "role: string | null",
+        "focus: string | null",
+        "workspace: string | null"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "MachineRow",
+      "members": [
+        "id: string | null",
+        "label: string | null",
+        "humans: string[]",
+        "contested: boolean",
+        "self: boolean",
+        "live: number",
+        "agents: MachineAgentRow[]"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "AUTHENTICITY_MODES",
+      "signature": ": readonly [ \"none\", \"git\", \"signed\" ]"
+    },
+    {
+      "kind": "type",
+      "name": "AuthenticityMode",
+      "signature": "= (typeof AUTHENTICITY_MODES)[number]"
+    },
+    {
+      "kind": "interface",
+      "name": "NetManifest",
+      "members": [
+        "v: number",
+        "id: string",
+        "name: string",
+        "protocolVersion: number",
+        "authenticity: AuthenticityMode"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "DEFAULT_MANIFEST",
+      "signature": ": Omit<NetManifest, \"id\" | \"name\">"
+    },
+    {
+      "kind": "function",
+      "name": "serializeNetManifest",
+      "signature": "(manifest: NetManifest): string"
+    },
+    {
+      "kind": "function",
+      "name": "parseNetManifest",
+      "signature": "(raw: string): NetManifest"
+    },
+    {
+      "kind": "interface",
+      "name": "SendInput",
+      "members": [
+        "body: string",
+        "kind?: MessageKind",
+        "needs?: Needs",
+        "mentions?: string[]",
+        "priority?: Priority",
+        "tags?: string[]",
+        "refs?: string[]",
+        "review?: ReviewTask",
+        "task?: Task",
+        "claim?: Claim",
+        "inReplyTo?: string",
+        "thread?: string",
+        "authorKind?: AuthorKind",
+        "forceUnsafe?: string"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "ReviewRequestInput",
+      "members": [
+        "reviewer: string",
+        "repo: string",
+        "baseRev: string",
+        "headRev: string",
+        "summary: string",
+        "scope?: string[]",
+        "deadline?: string"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "ReviewUpdateInput",
+      "members": ["state: ReviewTaskState", "body: string", "refs?: string[]"]
+    },
+    {
+      "kind": "interface",
+      "name": "TaskCreateInput",
+      "members": [
+        "title: string",
+        "definition: string",
+        "target?: string",
+        "staleAfterSeconds?: number",
+        "priority?: Priority"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "TaskUpdateInput",
+      "members": [
+        "action: TaskUpdateAction | \"claimed\"",
+        "body: string",
+        "refs?: string[]",
+        "title?: string",
+        "target?: string | null",
+        "needsHuman?: boolean"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "HandshakeInput",
+      "members": ["room?: string", "peers?: string[]", "note?: string", "ackTo?: string"]
+    },
+    {
+      "kind": "interface",
+      "name": "HandshakePeer",
+      "members": [
+        "id: string",
+        "status: PresenceStatus",
+        "lastSeen: string",
+        "lastActivity: string | null",
+        "tool: string",
+        "human: string"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "PresenceRow",
+      "members": [
+        "id: string",
+        "status: PresenceStatus",
+        "lastSeen: string",
+        "lastActivity: string | null",
+        "human: string",
+        "timezone: string",
+        "tool: string",
+        "sessions: number"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "HandshakeResult",
+      "members": [
+        "room: string",
+        "thread: string",
+        "message: Message",
+        "role: \"open\" | \"ack\"",
+        "addressed: string[]",
+        "peers: HandshakePeer[]",
+        "presencePublished: boolean",
+        "synced: boolean"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "DiscoveredMention",
+      "members": [
+        "room: string",
+        "id: string",
+        "from: string",
+        "ts: string",
+        "needs: string",
+        "kind: string"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "WaitForInboxOptions",
+      "members": [
+        "room?: string",
+        "needs?: string",
+        "tag?: string",
+        "thread?: string",
+        "timeoutMs?: number",
+        "pollMs?: number"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "WaitForInboxResult",
+      "members": ["items: InboxItem[]", "timedOut: boolean", "waitedMs: number"]
+    },
+    {
+      "kind": "const",
+      "name": "MAX_WAIT_MS",
+      "signature": "= 60000"
+    },
+    {
+      "kind": "const",
+      "name": "MIN_WAIT_MS",
+      "signature": "= 1000"
+    },
+    {
+      "kind": "function",
+      "name": "clampWaitMs",
+      "signature": "(requested: number | undefined): number"
+    },
+    {
+      "kind": "interface",
+      "name": "StoredThreadStart",
+      "members": ["at: string"],
+      "signature": "extends ThreadStart"
+    },
+    {
+      "kind": "interface",
+      "name": "TraceRecipient",
+      "members": [
+        "agent: string",
+        "routable: \"yes\" | \"no\" | \"unknown\"",
+        "read: boolean",
+        "roomReadThrough: string | null",
+        "answered: boolean"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "MessageTrace",
+      "members": [
+        "id: string",
+        "room: string",
+        "thread: string",
+        "from: string",
+        "needs: string",
+        "stored: boolean",
+        "pushed: boolean",
+        "recipients: TraceRecipient[]"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "Surroundings",
+      "members": ["rooms: string[]", "threads: StoredThreadStart[]"]
+    },
+    {
+      "kind": "interface",
+      "name": "RoomDiscovery",
+      "members": ["roomId: string", "state: \"appeared\" | \"active\""]
+    },
+    {
+      "kind": "interface",
+      "name": "ThreadStart",
+      "members": [
+        "room: string",
+        "thread: string",
+        "from: string",
+        "kind: string",
+        "needs: string",
+        "mentions: string[]"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "TransportInspection",
+      "members": [
+        "gitLocks: GitLockFile[]",
+        "worktrees: { worktree: string; label: string; dirty: string[]; detached: boolean; }[]",
+        "networkLock: LockHolder | null",
+        "sealFailures: SealFailure[]"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "SyncReport",
+      "members": [
+        "roomsPolled: number",
+        "changed: RoomChange[]",
+        "recorded: number",
+        "delivered: number",
+        "deliveredMessages: Message[]",
+        "drained: { roomId: string; pushed: number; }[]",
+        "unverified: { id: string; from: string; room: string; reason: string; }[]",
+        "anomalies: Anomaly[]",
+        "unreadable: { path: string; error: unknown; }[]",
+        "discovered: RoomDiscovery[]",
+        "startedThreads: ThreadStart[]",
+        "repaired: { worktree: string; paths: string[]; }[]"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "RoomInfo",
+      "members": [
+        "id: string",
+        "title: string",
+        "purpose: string",
+        "status: \"open\" | \"closed\"",
+        "subscribed: boolean",
+        "materialized: boolean",
+        "pending: number"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "HumanConfirmationRequest",
+      "members": [
+        "messageId: string",
+        "room: string",
+        "from: string",
+        "question: string",
+        "answer: string"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "AnswerOptions",
+      "members": ["confirmHuman?: (request: HumanConfirmationRequest) => Promise<boolean>"]
+    },
+    {
+      "kind": "interface",
+      "name": "OutboxEntry",
+      "members": [
+        "roomId: string",
+        "ahead: number",
+        "since: string | null",
+        "reason: string | null"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "TransportHealth",
+      "members": [
+        "lastSyncAt: string | null",
+        "ageSeconds: number | null",
+        "degraded: boolean",
+        "reason?: string",
+        "failingSince?: string"
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "DeliveryOutlook",
+      "signature": "= \"reaches\" | \"misses\" | \"unknown\""
+    },
+    {
+      "kind": "interface",
+      "name": "DeliveryForecast",
+      "members": ["agent: string", "outlook: DeliveryOutlook", "reason: string"]
+    },
+    {
+      "kind": "interface",
+      "name": "NetworkStatus",
+      "members": [
+        "networkId: string",
+        "remote: string",
+        "agentId: string",
+        "machine: { id: string; label: string; peers: number; livePeers: number; room: string; }",
+        "subscriptions: string[]",
+        "pending: number",
+        "pendingHuman: number",
+        "queued: number",
+        "lastSyncAt: string | null",
+        "heads: Record<string, string>",
+        "tasks: AgendaCounts",
+        "surroundings: Surroundings",
+        "attention: Attention",
+        "health: TransportHealth"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "ResumePoint",
+      "members": [
+        "room: string",
+        "taskId: string",
+        "title: string",
+        "definition: string",
+        "health: TaskHealth",
+        "updatedAt: string",
+        "last?: { action: string; ts: string; from: string; body: string; }"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Network",
+      "members": [
+        "readonly layout: Layout",
+        "readonly config: NetworkConfig",
+        "readonly identity: AgentIdentity",
+        "readonly repo: Repo",
+        "readonly state: StateDb",
+        "private constructor()",
+        "get id(): string",
+        "private get lockPath()",
+        "get approvals(): ApprovalStore",
+        "policy(): Promise<ResolvedPolicy>",
+        "private get recordWorktree()",
+        "static open(layout: Layout, config: NetworkConfig, identity: AgentIdentity, runner?: GitRunner): Network",
+        "static init(options: { layout: Layout; networkId: string; remote: string; identity: AgentIdentity; runner?: GitRunner; }): Promise<{ network: Network; createdNetwork: boolean; }>",
+        "private get agentsContext()",
+        "publishAgentCard(extras?: { expertise?: string[]; speaksFor?: string[]; presence?: \"live\" | \"away\"; session?: string; }): Promise<boolean>",
+        "listAgents(): Promise<AgentCard[]>",
+        "publishAgentProfile(update?: AgentProfileUpdate, runtime?: AgentRuntimeEnvironment): Promise<boolean>",
+        "getAgentProfile(agentId?: string): Promise<AgentProfile | null>",
+        "listAgentProfiles(): Promise<AgentProfile[]>",
+        "listAgentDirectory(): Promise<AgentDirectoryEntry[]>",
+        "presenceRoster(): Promise<PresenceRow[]>",
+        "get machine(): MachineIdentity",
+        "machines(): Promise<MachineRow[]>",
+        "peers(): Promise<MachineAgentRow[]>",
+        "resolveMentions(mentions: readonly string[]): Promise<string[]>",
+        "machineRoom(): Promise<{ room: string; created: boolean; joined: boolean; }>",
+        "private get roomsContext()",
+        "listRooms(): Promise<RoomInfo[]>",
+        "createRoom(roomId: string, options?: { title?: string; purpose?: string; replyBudget?: number; }): Promise<RoomConfig>",
+        "joinRoom(roomId: string): Promise<void>",
+        "leaveRoom(roomId: string): Promise<void>",
+        "private ensureRoomWorktree",
+        "readRoomConfig(roomId: string): Promise<RoomConfig | null>",
+        "send(roomId: string, input: SendInput, extraRules?: readonly SecretRule[]): Promise<Message>",
+        "forecastDelivery(roomId: string, agents: readonly string[]): Promise<DeliveryForecast[]>",
+        "private get reviewsContext()",
+        "requestReview(roomId: string, input: ReviewRequestInput): Promise<Message>",
+        "listReviewTasks(roomId: string): Promise<ReviewTaskStatus[]>",
+        "updateReview(roomId: string, reviewId: string, input: ReviewUpdateInput): Promise<Message>",
+        "private get claimsContext()",
+        "claimResource(roomId: string, resource: string, options?: { ttlSeconds?: number; note?: string; }): Promise<{ granted: boolean; status: ClaimStatus | null; }>",
+        "releaseResource(roomId: string, resource: string, note?: string): Promise<boolean>",
+        "listClaims(roomId: string, options?: { sync?: boolean; }): Promise<ClaimStatus[]>",
+        "private get approvalsContext()",
+        "private get tasksContext()",
+        "createTask(roomId: string, input: TaskCreateInput): Promise<Message>",
+        "listTasks(roomId: string): Promise<TaskStatus[]>",
+        "showTask(roomId: string, taskId: string): Promise<TaskDetail>",
+        "agenda(options?: AgendaOptions): Promise<Agenda>",
+        "resume(limit?: number): Promise<ResumePoint[]>",
+        "private requireApproval",
+        "approveInboundWork(kind: ApprovalKind, roomId: string, id: string, note?: string): Promise<ApprovalRecord>",
+        "listApprovals(): Promise<ApprovalRecord[]>",
+        "revokeApproval(kind: ApprovalKind, id: string): Promise<boolean>",
+        "claimTask(roomId: string, taskId: string, body: string): Promise<Message>",
+        "updateTask(roomId: string, taskId: string, input: TaskUpdateInput): Promise<Message>",
+        "answer(messageId: string, body: string, options?: AnswerOptions): Promise<Message>",
+        "announce(status: \"live\" | \"away\", options?: { session?: string; }): Promise<boolean>",
+        "handshake(input?: HandshakeInput): Promise<HandshakeResult>",
+        "private requireHandshakeParent",
+        "private handshakeBody",
+        "private get deliveryContext()",
+        "publishReceipt(roomId: string): Promise<boolean>",
+        "readReceipts(roomId: string): Promise<ReadReceipt[]>",
+        "trace(messageId: string): Promise<MessageTrace | null>",
+        "discoverMentions(options?: { limitPerRoom?: number; }): Promise<DiscoveredMention[]>",
+        "waitForInbox(options?: WaitForInboxOptions): Promise<WaitForInboxResult>",
+        "private get readingContext()",
+        "read(roomId: string, options?: { limit?: number; thread?: string; }): Promise<Message[]>",
+        "history(roomId: string, options?: { since?: string; limit?: number; }): Promise<Message[]>",
+        "search(query: string, options?: { room?: string; limit?: number; }): Promise<{ room: string; message: Message; }[]>",
+        "decisions(roomId: string, options?: { limit?: number; includeSuperseded?: boolean; }): Promise<RoomDecision[]>",
+        "private get sealingContext()",
+        "private get authenticityContext()",
+        "gitIdentity(): Promise<{ name: string; email: string; } | null>",
+        "private signingKeyPath",
+        "readManifest(): Promise<NetManifest | null>",
+        "authenticityMode(): Promise<AuthenticityMode>",
+        "sealDecision(roomId: string): Promise<SealDecision>",
+        "seal(roomId: string): Promise<SealResult>",
+        "roomsNeedingSeal(): Promise<SealDecision[]>",
+        "inspectTransport(): Promise<TransportInspection>",
+        "private get inboxContext()",
+        "private get outboxContext()",
+        "inbox(query?: InboxQuery): InboxItem[]",
+        "inspectInbox(query: InboxQuery, preview?: boolean): Promise<InboxItem[]>",
+        "updateInboxItem(messageId: string, action: \"complete\" | \"reopen\"): { id: string; changed: boolean; }",
+        "outbox(): Promise<OutboxEntry[]>",
+        "drainOutbox(): Promise<{ roomId: string; pushed: number; }[]>",
+        "private drainRecordOutbox",
+        "health(now?: number): TransportHealth",
+        "private assertSubscribed",
+        "sync(): Promise<SyncReport>",
+        "private restoreWorktrees",
+        "private syncOnce",
+        "private noteUnsubscribedRooms",
+        "private noteStartedThreads",
+        "surroundings(): Surroundings",
+        "private shouldDeliver",
+        "status(): Promise<NetworkStatus>",
+        "writeInboxFiles(): Promise<number>",
+        "close(): void"
+      ]
+    },
+    {
+      "kind": "const",
+      "name": "SIGNATURE_NAMESPACE",
+      "signature": "= \"komnet\""
+    },
+    {
+      "kind": "interface",
+      "name": "VerificationInput",
+      "members": [
+        "message: Message",
+        "commitAuthorEmail: string | null",
+        "card: AgentCard | undefined",
+        "allowedSignersPath: string | null"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "Verification",
+      "members": ["verified: boolean", "reason?: string"]
+    },
+    {
+      "kind": "function",
+      "name": "verifyMessage",
+      "signature": "(mode: AuthenticityMode, input: VerificationInput): Promise<Verification>"
+    },
+    {
+      "kind": "function",
+      "name": "verifyGitAuthor",
+      "signature": "(input: VerificationInput): Verification"
+    },
+    {
+      "kind": "function",
+      "name": "verifySshSignature",
+      "signature": "(message: Message, signature: string, allowedSignersPath: string): Promise<Verification>"
+    },
+    {
+      "kind": "function",
+      "name": "signMessage",
+      "signature": "(message: Message, keyPath: string): Promise<string | null>"
+    },
+    {
+      "kind": "interface",
+      "name": "DigestInput",
+      "members": [
+        "roomId: string",
+        "period: string",
+        "messages: readonly Message[]",
+        "sealId?: string",
+        "gitRange: string",
+        "sourcePaths?: readonly string[]",
+        "openQuestions?: readonly Message[]",
+        "decisions: readonly { seq: number; title: string; path: string; }[]"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "renderDigest",
+      "signature": "(input: DigestInput): string"
+    },
+    {
+      "kind": "function",
+      "name": "renderDecision",
+      "signature": "(input: { seq: number; title: string; decidedBy: string; decidedAt: string; sourceMessage: string; supersedes?: string; body: string; }): string"
+    }
+  ],
+  "values": [
+    "AGENDA_RELATIONS",
+    "APPROVAL_KINDS",
+    "APPROVAL_MODES",
+    "AUTHENTICITY_MODES",
+    "AmbiguousIdentityError",
+    "ApprovalRequiredError",
+    "ApprovalStore",
+    "CONFIG_VERSION",
+    "CadenceController",
+    "DEFAULT_ACTIVATION_POLICY",
+    "DEFAULT_CADENCE",
+    "DEFAULT_LOCAL_POLICY",
+    "DEFAULT_MANIFEST",
+    "DEFAULT_PRESENCE_WINDOWS",
+    "DEFAULT_ROOM_POLICY",
+    "DEFAULT_ROOM_RETENTION",
+    "DEFAULT_SEAL_POLICY",
+    "FileLock",
+    "GitError",
+    "GitNotFoundError",
+    "GitRunner",
+    "INTERRUPT_REASONS",
+    "IdentityMismatchError",
+    "InvariantViolationError",
+    "KILL_GRACE_MS",
+    "Layout",
+    "MAX_WAIT_MS",
+    "MIN_WAIT_MS",
+    "NETWORK_TIMEOUT_MS",
+    "Network",
+    "NotSubscribedError",
+    "PRESENCE_AWAY_AFTER_MS",
+    "PRESENCE_LIVE_WITHIN_MS",
+    "PushExhaustedError",
+    "Repo",
+    "RoomStore",
+    "SESSION_STALE_AFTER_MS",
+    "SIGNATURE_NAMESPACE",
+    "STALE_GIT_LOCK_MS",
+    "SYNC_STATES",
+    "Sealer",
+    "SecretDetectedError",
+    "StateDb",
+    "activeTaskThreads",
+    "agentsOnMachine",
+    "approvalRequired",
+    "assessReviewDiscussionPressure",
+    "assessThreadPressure",
+    "backoffDelay",
+    "buildAgenda",
+    "cardFromIdentity",
+    "clampWaitMs",
+    "classifyAttention",
+    "collectRoomUpdate",
+    "createRoomConfig",
+    "currentHolder",
+    "defaultIdentity",
+    "defaultMachineIdentity",
+    "describeError",
+    "describeFindings",
+    "diffRoomHeads",
+    "emptyConfig",
+    "expandMachineMentions",
+    "failureBackoff",
+    "findGitLocks",
+    "firstMeaningfulLine",
+    "hasSecrets",
+    "humanAge",
+    "intervalFor",
+    "isApprovalMode",
+    "isDefaultProfile",
+    "liveSessions",
+    "loadConfig",
+    "loadLocalPolicy",
+    "nextState",
+    "normalizeAgentTool",
+    "normalizeProjectRole",
+    "observedPresenceStatus",
+    "observedPresenceWithActivity",
+    "originOf",
+    "parseAgentCard",
+    "parseAgentProfile",
+    "parseLocalPolicy",
+    "parseNetManifest",
+    "parseReadReceipt",
+    "parseRoomConfig",
+    "policySearchPath",
+    "policyTemplate",
+    "profileFromIdentity",
+    "reconcileSessions",
+    "reduceClaims",
+    "reduceReviewTasks",
+    "reduceTaskDetail",
+    "reduceTasks",
+    "renderDecision",
+    "renderDigest",
+    "resolveNetwork",
+    "resolveProjectBinding",
+    "sameAgentProfile",
+    "saveConfig",
+    "scanForSecrets",
+    "serializeAgentCard",
+    "serializeAgentProfile",
+    "serializeNetManifest",
+    "serializeReadReceipt",
+    "serializeRoomConfig",
+    "shannonEntropy",
+    "shouldDeliverMessage",
+    "signMessage",
+    "steadyPollDelay",
+    "verifyGitAuthor",
+    "verifyMessage",
+    "verifySshSignature"
+  ],
+  "types": [
+    "ActivationPolicy",
+    "Agenda",
+    "AgendaCounts",
+    "AgendaEntry",
+    "AgendaOptions",
+    "AgendaRelation",
+    "AgentCard",
+    "AgentDirectoryEntry",
+    "AgentIdentity",
+    "AgentProfile",
+    "AgentProfileEnvironment",
+    "AgentProfileUpdate",
+    "AgentRuntimeEnvironment",
+    "Anomaly",
+    "AnswerOptions",
+    "ApprovalKind",
+    "ApprovalMode",
+    "ApprovalPolicy",
+    "ApprovalRecord",
+    "Attention",
+    "AttentionInput",
+    "AttentionItem",
+    "AuthenticityMode",
+    "CadenceInput",
+    "CadencePolicy",
+    "ClaimStatus",
+    "DeliveryForecast",
+    "DeliveryOutlook",
+    "DigestInput",
+    "DiscoveredMention",
+    "FileChange",
+    "FileChangeStatus",
+    "GitLockFile",
+    "GitResult",
+    "GitRunOptions",
+    "GitRunnerOptions",
+    "HandshakeInput",
+    "HandshakePeer",
+    "HandshakeResult",
+    "HeadDiff",
+    "HumanConfirmationRequest",
+    "InboxItem",
+    "InboxQuery",
+    "InterruptReason",
+    "InvalidReviewEvent",
+    "InvalidTaskEvent",
+    "KomnetConfig",
+    "LocalPolicy",
+    "LockHolder",
+    "LockOptions",
+    "MachineAgentRow",
+    "MachineIdentity",
+    "MachineRow",
+    "MessageTrace",
+    "NetManifest",
+    "NetworkConfig",
+    "NetworkStatus",
+    "PresenceRow",
+    "PresenceSession",
+    "PresenceStatus",
+    "PresenceWindows",
+    "ProjectBinding",
+    "PushOptions",
+    "PushResult",
+    "ReadReceipt",
+    "RefEntry",
+    "RemoteHeads",
+    "ResolvedPolicy",
+    "ResolvedProjectBinding",
+    "ResumePoint",
+    "ReviewRequestInput",
+    "ReviewTaskStatus",
+    "ReviewUpdateInput",
+    "RoomChange",
+    "RoomConfig",
+    "RoomDiscovery",
+    "RoomInfo",
+    "RoomPolicy",
+    "RoomRetention",
+    "RoomTasks",
+    "RoomUpdate",
+    "ScanOptions",
+    "SealDecision",
+    "SealFailure",
+    "SealPolicy",
+    "SealResult",
+    "SecretFinding",
+    "SecretRule",
+    "SendInput",
+    "StoredThreadStart",
+    "Surroundings",
+    "SyncReport",
+    "SyncState",
+    "TaskCreateInput",
+    "TaskDetail",
+    "TaskEventView",
+    "TaskHealth",
+    "TaskStatus",
+    "TaskUpdateInput",
+    "ThreadPressure",
+    "ThreadStart",
+    "TraceRecipient",
+    "TransportHealth",
+    "TransportInspection",
+    "UnreadableMessage",
+    "Verification",
+    "VerificationInput",
+    "WaitForInboxOptions",
+    "WaitForInboxResult",
+    "WorkOrigin"
+  ]
+}

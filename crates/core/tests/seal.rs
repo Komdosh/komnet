@@ -39,8 +39,19 @@ case " $* " in
     ;;
   *" merge "*" no-renames "*" room/safety "*)
     if [ -f "$HOME/no-merge" ]; then fail 'merge failed'; fi
+    if [ -f "$HOME/crash" ]; then
+        git "$@"
+        touch "$HOME/merged"
+        n=0
+        while [ -e "$HOME/crash" ]; do
+            n=$((n+1))
+            [ "$n" -lt 1000 ] || exit 1
+            sleep 0.02
+        done
+        exit 1
+    fi
     ;;
-  *" push "*" main:main "*)
+  *" push "*" HEAD:main "*)
     if [ -f "$HOME/no-main" ]; then fail 'main outage'; fi
     if [ -f "$HOME/successor" ]; then
       git "$@"
@@ -774,5 +785,23 @@ fn k340_failure_backoff_manual_retry() {
         assert_eq!(f.run("seal")["sealed"], 2);
         assert_eq!(f.meta("sealRetryAt"), "");
         assert_eq!(f.run("doctor")["sealFailures"], json!([]));
+    });
+}
+
+#[test]
+fn seal_does_not_consume_unseen_delivery() {
+    isolated(2, |f| {
+        let peer = f.peer();
+        f.four();
+        f.run("sync");
+        peer.run("sync");
+        let question=peer.send(json!({"body":"Arrived before compaction","kind":"question","needs":"agent","mentions":["seal-agent"]}));
+        assert_eq!(f.run("inbox"), json!([]));
+        assert_eq!(f.run("seal")["sealed"], 3);
+        assert!(ids(&f.run("read")).contains(&question));
+        let report = f.run("sync");
+        assert_eq!(ids(&report["deliveredMessages"]), vec![question.clone()]);
+        assert_eq!(f.run("inbox")[0]["id"], question);
+        assert_eq!(f.run("sync")["delivered"], 0);
     });
 }

@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 mod digest;
+pub(crate) use digest::render_api;
+mod exclusive;
 mod git_steps;
 
 fn message_id(m: &V) -> &str {
@@ -179,6 +181,8 @@ impl Plan {
 
 struct Room<'a> {
     net: &'a Network,
+    gate: Option<&'a exclusive::Gate>,
+    track_delivery: bool,
     id: &'a str,
     branch: String,
     remote: String,
@@ -190,19 +194,35 @@ struct Room<'a> {
 
 impl<'a> Room<'a> {
     fn open(net: &'a Network, id: &'a str) -> Result<Self> {
+        let mut room = Self::with_policy(net, id, net.room_config(id)?["retention"].clone())?;
+        room.track_delivery = true;
+        Ok(room)
+    }
+    fn with_policy(net: &'a Network, id: &'a str, policy: V) -> Result<Self> {
         let branch = wire::room_ref(id)?;
         Ok(Self {
             net,
+            gate: None,
+            track_delivery: false,
             id,
             remote: format!("refs/remotes/origin/{branch}"),
             branch,
             tree: net.room(id)?,
-            policy: net.room_config(id)?["retention"].clone(),
+            policy,
             lock_path: wire::seal_lock_path(id)?,
             transaction_path: wire::seal_transaction_path(id)?,
         })
     }
 
+    fn lease_expiry(&self) -> Result<String> {
+        let mins = self.policy["lockLeaseMinutes"].as_f64().unwrap_or(15.0);
+        let duration = chrono::Duration::try_milliseconds((mins * 60_000.0) as i64)
+            .context("invalid lease duration")?;
+        Ok(Utc::now()
+            .checked_add_signed(duration)
+            .context("invalid lease expiry")?
+            .to_rfc3339_opts(SecondsFormat::Millis, true))
+    }
     fn decide(&self) -> Result<Plan> {
         if !self.tree.try_exists()? {
             return Ok(Plan {
@@ -337,7 +357,7 @@ impl<'a> Room<'a> {
 
     fn compact(&self) -> Result<V> {
         let first = {
-            let _lock = self.net.lock()?;
+            let _lock = self.step()?;
             self.decide()?
         };
         if !first.due() {
@@ -356,13 +376,46 @@ impl<'a> Room<'a> {
         result
     }
 
+    fn unseen_before_prune(&self, plan: &Plan) -> Result<bool> {
+        let heads = self.net.state.heads()?;
+        for m in &plan.messages {
+            let h = &m["header"];
+            if delivery::deliver(h, self.net.agent(), Some(self.net.machine())) {
+                let Some(cursor) = heads.get(self.id) else {
+                    return Ok(true);
+                };
+                let path = wire::message_path(h)?;
+                if git(
+                    &self.tree,
+                    &[
+                        "diff",
+                        "--quiet",
+                        "--no-renames",
+                        cursor,
+                        "HEAD",
+                        "--",
+                        &path,
+                    ],
+                )
+                .is_err()
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
     fn execute(&self, lease: &Lease) -> Result<V> {
         let (plan, tx) = {
-            let _guard = self.net.lock()?;
+            let _guard = self.step()?;
             self.require_lease(lease)?;
             let mut plan = self.decide()?;
             if !plan.due() {
                 return Ok(plan.skip(self.id, &plan.reason));
+            }
+            if self.track_delivery && self.unseen_before_prune(&plan)? {
+                return Ok(plan.skip(self.id, "sync newly fetched deliveries before sealing"));
             }
             let tx = if let Some(tx) = plan.pending.take() {
                 tx
@@ -473,9 +526,75 @@ impl Network {
         if outcome["sealed"].as_u64().is_some_and(|n| n > 0) {
             let _guard = self.lock()?;
             let head = git(&room.tree, &["rev-parse", "HEAD"])?;
-            self.state.head(id, &head)?;
+            // Refreshes can fast-forward across inbound messages. A deletion-only
+            // seal may advance the cursor. Additions must go through normal
+            // verification and delivery before we acknowledge their commit.
+            if let Some(cursor) = self.state.heads()?.get(id)
+                && git(
+                    &room.tree,
+                    &[
+                        "diff",
+                        "--quiet",
+                        "--no-renames",
+                        "--diff-filter=AM",
+                        cursor,
+                        &head,
+                        "--",
+                        &format!("rooms/{id}/msg/"),
+                    ],
+                )
+                .is_ok()
+            {
+                self.state.head(id, &head)?;
+            }
             self.state.set(&format!("lastSealAt:{id}"), &now())?;
         }
         Ok(outcome)
     }
+}
+
+/// The standalone Sealer takes its own policy. It operates directly on the
+/// supplied layout without opening, updating or rebuilding the owner's cache.
+pub(crate) fn api(method: &str, args: &[V]) -> Result<V> {
+    match method {
+        "begin" | "resume" | "cancel" => exclusive::handle(method, args),
+        _ => standalone(method, args, None),
+    }
+}
+fn standalone(method: &str, args: &[V], gate: Option<&exclusive::Gate>) -> Result<V> {
+    let options = args.first().context("missing Sealer options")?;
+    let room = wire::assert_room_id(args.get(1).and_then(V::as_str).context("missing room id")?)?;
+    let id = s(&options["networkId"]);
+    config::valid_network(id)?;
+    let agent = wire::assert_agent_id(s(&options["agentId"]))?;
+    let home = PathBuf::from(options["home"].as_str().context("missing layout home")?);
+    let net = Network {
+        dir: home.join("networks").join(id),
+        home,
+        id: id.into(),
+        cfg: json!({"agent":{"id":agent},"networks":{id:{"subscriptions":[room],"remote":options["remote"]}}}),
+        state: State(rusqlite::Connection::open_in_memory()?),
+    };
+    let mut transport = Room::with_policy(&net, room, args.get(2).cloned().unwrap_or_default())?;
+    transport.gate = gate;
+    if method == "hasPendingTransaction" {
+        return Ok(json!(
+            Transaction::from_disk(room, &transport.tree)?.is_some()
+        ));
+    }
+    if method == "decide" {
+        return Ok(transport.decide()?.check(room));
+    }
+    ensure!(method == "seal", "unknown Sealer method: {method}");
+    if !transport.tree.try_exists()? {
+        let plan = transport.decide()?;
+        return Ok(plan.skip(room, &plan.reason));
+    }
+    if let Some(store) = options["gitDir"].as_str() {
+        ensure!(
+            fs::canonicalize(store)? == fs::canonicalize(net.store())?,
+            "Sealer repo differs from the layout"
+        );
+    }
+    transport.compact()
 }

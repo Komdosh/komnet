@@ -5,7 +5,7 @@ fn append(report: &mut V, key: &str, v: V) {
         .expect("sync report array")
         .push(v);
 }
-fn paths(
+pub(crate) fn paths(
     store: &Path,
     room: &str,
     old: Option<&str>,
@@ -92,6 +92,9 @@ impl Network {
     }
     fn repair(&self) -> Result<Vec<V>> {
         let mut repaired = vec![];
+        if self.repair_record_stage()? {
+            repaired.push(json!({"worktree":self.dir.join("seal-main"),"paths":["interrupted seal transaction"]}));
+        }
         for info in self.worktrees()? {
             let tree = Path::new(s(&info["worktree"]));
             let gitdir = fs::canonicalize(git(tree, &["rev-parse", "--absolute-git-dir"])?)?;
@@ -124,7 +127,8 @@ impl Network {
         }
         Ok(repaired)
     }
-    fn drain(&self) -> Result<Vec<V>> {
+    pub(crate) fn drain(&self) -> Result<Vec<V>> {
+        self.repair_record_stage()?;
         let mut drained = vec![];
         if ahead(&self.record(), "main")? > 0 {
             let _ = push(&self.record(), "main", 3);

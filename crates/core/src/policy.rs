@@ -29,6 +29,9 @@ pub fn entropy(value: &str) -> f64 {
     for c in value.chars() {
         *counts.entry(c).or_insert(0_u32) += 1;
     }
+    if counts.len() < 2 {
+        return 0.0;
+    }
     let length = value.encode_utf16().count() as f64;
     counts
         .values()
@@ -70,28 +73,34 @@ pub fn check(text: &str) -> Result<()> {
             .map(|x| format!("{} (line {})", s(&x["rule"]), x["line"]))
             .collect::<Vec<_>>()
             .join(", ");
-        return Err(Failure("SECRET_DETECTED",format!("refusing to send: possible secret detected — {summary}. Git history is permanent. Remove it, or resend with an explicit reason if this is a false positive.")).into());
+        return Err(Failure("SECRET_DETECTED",format!("refusing to send: possible secret detected — {summary}. Git history is permanent. Remove it, or resend with an explicit reason if this is a false positive.")).details(json!({"findings":findings})));
     }
     Ok(())
 }
 
-fn keys(v: &V, allowed: &[&str]) -> Result<()> {
+fn keys(v: &V, prefix: &str, allowed: &[&str]) -> Result<()> {
     for key in v.as_object().context("policy must be a mapping")?.keys() {
-        ensure!(allowed.contains(&key.as_str()), "unknown key '{key}'");
+        if !allowed.contains(&key.as_str()) {
+            if prefix.is_empty() {
+                bail!("unknown top-level key '{key}'")
+            }
+            bail!("unknown key '{prefix}.{key}'");
+        }
     }
     Ok(())
 }
-fn apply(policy: &mut V, v: &V) -> Result<()> {
+pub(crate) fn apply(policy: &mut V, v: &V) -> Result<()> {
     if v.is_null() {
         return Ok(());
     }
-    keys(v, &["v", "activation", "approvals"])?;
+    keys(v, "", &["v", "activation", "approvals"])?;
     ensure!(
         v.get("v").is_none_or(|x| *x == 1),
-        "unsupported policy version"
+        "unsupported policy version {}",
+        v["v"]
     );
     if let Some(a) = v.get("activation") {
-        keys(a, &["mode", "command", "maxPerHour"])?;
+        keys(a, "activation", &["mode", "command", "maxPerHour"])?;
         let mode = a.get("mode").map(s).unwrap_or("off");
         ensure!(
             matches!(mode, "off" | "command"),
@@ -114,7 +123,7 @@ fn apply(policy: &mut V, v: &V) -> Result<()> {
         policy["activation"] = json!({"mode":mode,"command":cmd,"maxPerHour":max});
     }
     if let Some(a) = v.get("approvals") {
-        keys(a, &["inboundWork", "localAgents"])?;
+        keys(a, "approvals", &["inboundWork", "localAgents"])?;
         if let Some(mode) = a.get("inboundWork") {
             ensure!(
                 matches!(s(mode), "never" | "remote" | "always"),
@@ -164,20 +173,7 @@ pub fn local(h: &Path, init: bool) -> Result<V> {
 }
 impl Network {
     fn grants(&self) -> Result<Vec<V>> {
-        let path = self.dir.join("approvals.json");
-        if !path.try_exists()? {
-            return Ok(vec![]);
-        }
-        let v: V = serde_json::from_slice(&fs::read(path)?).unwrap_or_default();
-        Ok(arr(&v["approvals"])
-            .iter()
-            .filter(|x| {
-                matches!(s(&x["kind"]), "task" | "review")
-                    && wire::is_ulid(s(&x["id"]))
-                    && wire::valid_room(s(&x["room"]))
-            })
-            .cloned()
-            .collect())
+        grants(&self.dir.join("approvals.json"))
     }
     pub(crate) fn require_approval(
         &self,
@@ -198,46 +194,67 @@ impl Network {
         {
             return Ok(());
         }
-        Err(Failure("APPROVAL_REQUIRED",format!("refusing to claim {kind} {id}: it was delegated by {requester} ({}). Ask a person for approval with: komnet {kind} approve {room} {id}",if local{"local"}else{"remote"})).into())
+        Err(Failure("APPROVAL_REQUIRED",format!("refusing to claim {kind} {id}: it was delegated by {requester} ({}). Ask a person for approval with: komnet {kind} approve {room} {id}",if local{"local"}else{"remote"})).details(json!({"requester":requester,"kind":kind,"room":room,"id":id})))
     }
     pub(crate) fn approvals(&self, method: &str, p: &V) -> Result<V> {
         let _guard = self.lock()?;
-        let mut grants = self.grants()?;
-        if method == "approvals" {
-            return Ok(json!(grants));
-        }
-        let kind = p["kind"].as_str().unwrap_or("task");
-        let id = s(&p["id"]);
-        ensure!(
-            matches!(kind, "review" | "task") && wire::is_ulid(id),
-            "invalid approval kind or id"
-        );
-        let index = grants
-            .iter()
-            .position(|g| g["kind"] == kind && g["id"] == id);
-        let result = if method == "approveRevoke" {
-            if let Some(i) = index {
-                grants.remove(i);
-            } else {
-                return Ok(json!({"revoked":false}));
-            }
-            json!({"revoked":true})
-        } else {
-            if let Some(i) = index {
-                return Ok(grants[i].clone());
-            }
-            let room = wire::assert_room_id(s(&p["room"]))?;
-            let mut grant = json!({"kind":kind,"id":id,"room":room,"approvedAt":now()});
-            if p["note"].is_string() {
-                grant["note"] = p["note"].clone();
-            }
-            grants.push(grant.clone());
-            grant
-        };
-        atomic(
-            &self.dir.join("approvals.json"),
-            format!("{:#}\n", json!({"v":1,"approvals":grants})).as_bytes(),
-        )?;
-        Ok(result)
+        approve(&self.dir.join("approvals.json"), method, p)
     }
+}
+
+pub(crate) fn grants(path: &Path) -> Result<Vec<V>> {
+    if !path.try_exists()? {
+        return Ok(vec![]);
+    }
+    let v: V = serde_json::from_slice(&fs::read(path)?).unwrap_or_default();
+    Ok(arr(&v["approvals"])
+        .iter()
+        .filter(|x| {
+            matches!(s(&x["kind"]), "task" | "review")
+                && wire::is_ulid(s(&x["id"]))
+                && wire::valid_room(s(&x["room"]))
+        })
+        .cloned()
+        .collect())
+}
+
+pub(crate) fn approve(path: &Path, method: &str, p: &V) -> Result<V> {
+    let _guard = Lock::acquire(&path.with_extension("lock"))?;
+    let mut grants = grants(path)?;
+    if method == "approvals" {
+        return Ok(json!(grants));
+    }
+    let kind = p["kind"].as_str().unwrap_or("task");
+    let id = s(&p["id"]);
+    ensure!(
+        matches!(kind, "review" | "task") && wire::is_ulid(id),
+        "invalid approval kind or id"
+    );
+    let index = grants
+        .iter()
+        .position(|g| g["kind"] == kind && g["id"] == id);
+    let result = if method == "approveRevoke" {
+        if index.is_some() {
+            grants.retain(|g| g["id"] != id || g["kind"] != kind);
+        } else {
+            return Ok(json!({"revoked":false}));
+        }
+        json!({"revoked":true})
+    } else {
+        if let Some(i) = index {
+            return Ok(grants[i].clone());
+        }
+        let room = wire::assert_room_id(s(&p["room"]))?;
+        let mut grant = json!({"kind":kind,"id":id,"room":room,"approvedAt":now()});
+        if p["note"].is_string() {
+            grant["note"] = p["note"].clone();
+        }
+        grants.push(grant.clone());
+        grant
+    };
+    atomic(
+        path,
+        format!("{:#}\n", json!({"v":1,"approvals":grants})).as_bytes(),
+    )?;
+    Ok(result)
 }

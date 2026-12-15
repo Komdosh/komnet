@@ -1,0 +1,10 @@
+{
+  "resourceTemplates": [
+    {
+      "name": "room",
+      "uriTemplate": "komnet://room/{id}",
+      "description": "The live window of one room",
+      "mimeType": "application/json"
+    }
+  ]
+}

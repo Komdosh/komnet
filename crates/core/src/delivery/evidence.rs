@@ -1,6 +1,9 @@
 use super::*;
 fn read_receipt(path: &Path) -> Result<V> {
-    let mut v: V = serde_json::from_slice(&fs::read(path)?)?;
+    parse_receipt(&fs::read_to_string(path)?)
+}
+pub(crate) fn parse_receipt(raw: &str) -> Result<V> {
+    let mut v: V = serde_json::from_str(raw)?;
     wire::assert_agent_id(s(&v["agent"]))?;
     wire::assert_room_id(s(&v["room"]))?;
     for (wire, model) in [
@@ -19,7 +22,7 @@ fn read_receipt(path: &Path) -> Result<V> {
     Ok(v)
 }
 impl Network {
-    pub(super) fn receipt(&self, room: &str) -> Result<()> {
+    pub(crate) fn receipt(&self, room: &str) -> Result<bool> {
         wire::assert_room_id(room)?;
         let _lock = self.lock()?;
         let record = self.record();
@@ -31,7 +34,7 @@ impl Network {
         let before = ids.len();
         ids.extend(self.state.viewed(room)?);
         if ids.len() == before {
-            return Ok(());
+            return Ok(false);
         }
         let through = s(&old["readThrough"]).max(ids.last().unwrap().as_str());
         let data = json!({"v":1,"agent":agent,"room":room,"read_through":through,"count":ids.len(),"read_ids":ids,"updated_at":now()});
@@ -43,7 +46,7 @@ impl Network {
             false,
         )?;
         push(&record, "main", 3)?;
-        Ok(())
+        Ok(true)
     }
     pub(super) fn receipts(&self, room: &str) -> Result<Vec<V>> {
         wire::assert_room_id(room)?;
@@ -156,6 +159,9 @@ impl Network {
         Ok(json!(out))
     }
     pub(super) fn mentions(&self) -> Result<V> {
+        self.limited_mentions(25)
+    }
+    pub(crate) fn limited_mentions(&self, limit: usize) -> Result<V> {
         let mut out = vec![];
         let store = self.store();
         let subs = self.subscriptions();
@@ -181,7 +187,7 @@ impl Network {
                 .lines()
                 .rev()
                 .filter(|x| wire::is_message_path(x))
-                .take(25)
+                .take(limit)
             {
                 let Ok(m) = raw(&store, &["show", &format!("{sha}:{path}")])
                     .and_then(|doc| wire::parse_message_at(&doc, path))

@@ -1,5 +1,5 @@
 use super::*;
-fn reconcile(old: &V, p: &V, at: &str) -> V {
+pub(crate) fn reconcile(old: &V, p: &V, at: &str) -> V {
     let cutoff = millis(at).unwrap_or_default() - 43_200_000;
     let mut sessions: Vec<V> = arr(&old["sessions"])
         .iter()
@@ -22,7 +22,16 @@ fn reconcile(old: &V, p: &V, at: &str) -> V {
     }
     json!({"status":if live{"live"}else{"away"},"sessions":sessions})
 }
-fn status(p: &V, activity: Option<i64>, clock: i64) -> &'static str {
+pub(crate) fn status(p: &V, activity: Option<i64>, clock: i64) -> &'static str {
+    status_windows(p, activity, clock, 300000, 600000)
+}
+pub(crate) fn status_windows(
+    p: &V,
+    activity: Option<i64>,
+    clock: i64,
+    live: i64,
+    away: i64,
+) -> &'static str {
     let last = millis(s(&p["lastSeen"]));
     let at =
         if let Some(t) = activity.filter(|t| *t <= clock + 60000 && last.is_none_or(|a| *t > a)) {
@@ -35,12 +44,12 @@ fn status(p: &V, activity: Option<i64>, clock: i64) -> &'static str {
             return "stale";
         };
     match clock - at {
-        ..=300000 => "live",
-        300001..=600000 => "stale",
+        age if age <= live => "live",
+        age if age <= away => "stale",
         _ => "away",
     }
 }
-fn card(v: V) -> Result<V> {
+pub(crate) fn card(v: V) -> Result<V> {
     ensure!(v.is_object(), "agent card is not a YAML mapping");
     let id = wire::assert_agent_id(s(&v["id"]))?;
     let human = &v["human"];
@@ -86,7 +95,7 @@ fn card(v: V) -> Result<V> {
     }
     Ok(result)
 }
-fn wire_card(mut v: V) -> V {
+pub(crate) fn wire_card(mut v: V) -> V {
     for (from, to) in [
         ("displayName", "display_name"),
         ("speaksFor", "speaks_for"),
@@ -118,10 +127,10 @@ pub(crate) fn expand(mentions: &V, cards: &[V]) -> Vec<String> {
     }
     out
 }
-fn default_profile(a: &V) -> V {
+pub(crate) fn default_profile(a: &V) -> V {
     json!({"v":1,"id":a["id"],"role":format!("{} engineering agent",s(&a["tool"])),"mission":format!("Help {} achieve engineering goals through reliable cooperation.",s(&a["human"]["name"])),"currentFocus":"Connected and available for collaboration.","environment":{"client":a["tool"],"platform":"unknown","architecture":"unknown"},"capabilities":["Read shared KomNet context","Coordinate messages, tasks, reviews, and decisions as this agent"],"responsibilities":["Advance the connected human's goals","Keep commitments, limitations, and progress explicit"],"constraints":["Acts only within the tools and permissions granted by the current host session"],"canHelpWith":[]})
 }
-fn render_profile(v: &V) -> Result<String> {
+pub(crate) fn render_profile(v: &V) -> Result<String> {
     let mut wire = v.clone();
     for (k, key) in [
         ("updatedAt", "updated_at"),
@@ -164,6 +173,78 @@ fn render_profile(v: &V) -> Result<String> {
         }
     }
     Ok(doc + "\n")
+}
+pub(crate) fn parse_profile(raw: &str) -> Result<V> {
+    let (front, _) = wire::split_frontmatter(raw)?;
+    let mut v: V = serde_yaml::from_str(&front)?;
+    ensure!(
+        v["v"] == 1 && wire::valid_agent(s(&v["id"])),
+        "invalid agent profile"
+    );
+    for (k, key) in [
+        ("updatedAt", "updated_at"),
+        ("currentFocus", "current_focus"),
+        ("canHelpWith", "can_help_with"),
+    ] {
+        rename(&mut v, key, k);
+    }
+
+    Ok(v)
+}
+pub(crate) fn profile_from(identity: &V, old: &V, p: &V, runtime: &V) -> Result<V> {
+    wire::assert_agent_id(s(&identity["id"]))?;
+    let mut v = if old.is_null() {
+        default_profile(identity)
+    } else {
+        old.clone()
+    };
+    for (key, size) in [("role", 120), ("mission", 500), ("currentFocus", 500)] {
+        if p.get(key).is_some() {
+            v[key] = config::line(&p[key], key, size)?.into();
+        }
+    }
+    for key in [
+        "capabilities",
+        "responsibilities",
+        "constraints",
+        "canHelpWith",
+    ] {
+        if let Some(items) = p.get(key) {
+            let items = items.as_array().context("agent profile list required")?;
+            ensure!(
+                items.len() <= 20,
+                "agent profile '{key}' must contain at most 20 items"
+            );
+            v[key] = json!(
+                items
+                    .iter()
+                    .map(|x| config::line(x, key, 240))
+                    .collect::<Result<Vec<_>>>()?
+            );
+        }
+    }
+    if let Some(w) = p.get("workspace") {
+        if w.is_null() {
+            remove(&mut v["environment"], "workspace");
+        } else {
+            let label = config::line(w, "workspace", 500)?;
+            ensure!(
+                !label.starts_with(['/', '~'])
+                    && !label.contains(['\\', '`', ';', '$', '@', ':'])
+                    && !label.split('/').any(|p| matches!(p, "." | "..")),
+                "agent profile 'environment.workspace' must be a safe label or canonical repository id, not a local path"
+            );
+            v["environment"]["workspace"] = label.into();
+        }
+    }
+    if runtime.is_object() {
+        for k in ["client", "architecture", "platform"] {
+            v["environment"][k] = config::line(&runtime[k], k, 120)?.into();
+        }
+    }
+
+    v["id"] = identity["id"].clone();
+    Ok(v)
 }
 impl Network {
     pub(crate) fn cards(&self) -> Result<Vec<V>> {
@@ -232,76 +313,20 @@ impl Network {
         push(&record, "main", if p.is_null() { 8 } else { 3 })?;
         Ok(true)
     }
-    fn profile(&self, id: &str) -> Result<V> {
+    pub(crate) fn profile(&self, id: &str) -> Result<V> {
         wire::assert_agent_id(id)?;
         let path =
             transport::checked_path(&self.record(), &format!("rooms/komnet/profiles/{id}.md"))?;
         if !path.try_exists()? {
             return Ok(V::Null);
         }
-        let (front, _) = wire::split_frontmatter(&fs::read_to_string(path)?)?;
-        let mut v: V = serde_yaml::from_str(&front)?;
-        ensure!(v["v"] == 1 && v["id"] == id, "invalid agent profile");
-        for (k, key) in [
-            ("updatedAt", "updated_at"),
-            ("currentFocus", "current_focus"),
-            ("canHelpWith", "can_help_with"),
-        ] {
-            rename(&mut v, key, k);
-        }
+        let v = parse_profile(&fs::read_to_string(path)?)?;
+        ensure!(v["id"] == id, "profile agent mismatch");
         Ok(v)
     }
     pub(crate) fn publish_profile(&self, p: &V, runtime: &V) -> Result<bool> {
         let old = self.profile(self.agent()).unwrap_or_default();
-        let mut v = if old.is_null() {
-            default_profile(&self.cfg["agent"])
-        } else {
-            old.clone()
-        };
-        for (key, size) in [("role", 120), ("mission", 500), ("currentFocus", 500)] {
-            if p.get(key).is_some() {
-                v[key] = config::line(&p[key], key, size)?.into();
-            }
-        }
-        for key in [
-            "capabilities",
-            "responsibilities",
-            "constraints",
-            "canHelpWith",
-        ] {
-            if let Some(items) = p.get(key) {
-                let items = items.as_array().context("agent profile list required")?;
-                ensure!(
-                    items.len() <= 20,
-                    "agent profile '{key}' must contain at most 20 items"
-                );
-                v[key] = json!(
-                    items
-                        .iter()
-                        .map(|x| config::line(x, key, 240))
-                        .collect::<Result<Vec<_>>>()?
-                );
-            }
-        }
-        if let Some(w) = p.get("workspace") {
-            if w.is_null() {
-                remove(&mut v["environment"], "workspace");
-            } else {
-                let label = config::line(w, "workspace", 500)?;
-                ensure!(
-                    !label.starts_with(['/', '~'])
-                        && !label.contains(['\\', '`', ';', '$', '@', ':'])
-                        && !label.split('/').any(|p| matches!(p, "." | "..")),
-                    "agent profile 'environment.workspace' must be a safe label or canonical repository id, not a local path"
-                );
-                v["environment"]["workspace"] = label.into();
-            }
-        }
-        if runtime.is_object() {
-            for k in ["client", "architecture", "platform"] {
-                v["environment"][k] = config::line(&runtime[k], k, 120)?.into();
-            }
-        }
+        let mut v = profile_from(&self.cfg["agent"], &old, p, runtime)?;
         if old == v {
             return Ok(false);
         }

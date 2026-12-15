@@ -15,8 +15,10 @@ use std::{
 use transport::{Lock, commit, concise, fetch, push, raw, refresh};
 
 mod agents;
+pub mod api;
 mod config;
 mod delivery;
+pub mod git_api;
 mod messages;
 mod policy;
 mod rooms;
@@ -37,9 +39,24 @@ impl std::fmt::Display for Failure {
     }
 }
 impl std::error::Error for Failure {}
+#[derive(Debug)]
+pub struct DetailedFailure(pub Failure, pub V);
+impl std::fmt::Display for DetailedFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl std::error::Error for DetailedFailure {}
+impl Failure {
+    fn details(self, data: V) -> anyhow::Error {
+        DetailedFailure(self, data).into()
+    }
+}
 pub fn error_code(e: &anyhow::Error) -> &'static str {
     if let Some(f) = e.downcast_ref::<Failure>() {
         f.0
+    } else if let Some(d) = e.downcast_ref::<DetailedFailure>() {
+        d.0.0
     } else if let Some(p) = e.downcast_ref::<wire::ProtocolError>() {
         p.code
     } else {
@@ -152,7 +169,7 @@ impl Network {
     fn require(&self, room: &str, verb: &str) -> Result<()> {
         wire::assert_room_id(room)?;
         if !self.subscriptions().iter().any(|r| r == room) {
-            return Err(Failure("NOT_SUBSCRIBED",format!("cannot {verb} {room}: this agent does not subscribe to it. Join it first: komnet room join {room}")).into());
+            return Err(Failure("NOT_SUBSCRIBED",format!("cannot {verb} {room}: this agent does not subscribe to it. Join it first: komnet room join {room}")).details(json!({"room":room})));
         }
         Ok(())
     }

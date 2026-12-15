@@ -28,15 +28,6 @@ else
   fatal=1
 fi
 
-if command -v node >/dev/null 2>&1; then
-  echo "  node       $(node --version 2>/dev/null)"
-else
-  echo "  node       MISSING — scripts/watch-inbox.mjs needs it. If you installed"
-  echo "             the self-contained komnet binary you may not have node;"
-  echo "             install Node 20+ or run the gateway on a machine that has it."
-  fatal=1
-fi
-
 if [ "$fatal" -eq 0 ]; then
   # `komnet status` already prints identity, rooms, pending counts and daemon
   # state in exactly the shape this report wants, so reuse it verbatim rather

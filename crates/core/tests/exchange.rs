@@ -593,3 +593,40 @@ fn k334_staged_card() {
         check_stage(&a.record());
     });
 }
+
+#[test]
+fn interrupted_init_does_not_redirect_a_new_identity() {
+    isolated(|dir| {
+        let first = dir.join("remote.git");
+        let second = dir.join("other.git");
+        git(
+            dir,
+            &["init", "--bare", "--initial-branch=main", "other.git"],
+        )
+        .unwrap();
+        let home = dir.join("pending");
+        let parent = home.join("networks/acme");
+        fs::create_dir_all(&parent).unwrap();
+        git(
+            &parent,
+            &["clone", "--bare", first.to_str().unwrap(), "git"],
+        )
+        .unwrap();
+        let result = komnet_core::dispatch(
+            &home,
+            Some(PROJECT),
+            "init",
+            &json!({"remote":second,"agent":A}),
+        );
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("different transport")
+        );
+        assert!(!home.join("config.yaml").exists());
+        for repo in [first, second] {
+            assert_eq!(git(&repo, &["for-each-ref"]).unwrap(), "");
+        }
+    });
+}

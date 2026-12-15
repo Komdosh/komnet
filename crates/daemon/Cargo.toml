@@ -1,0 +1,19 @@
+[package]
+name = "komnet-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[dependencies]
+komnet-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+serde.workspace = true
+chrono.workspace = true
+rand.workspace = true
+libc.workspace = true
