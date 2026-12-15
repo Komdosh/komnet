@@ -368,6 +368,11 @@ fn main() -> Result<()> {
         recovery::budget(&candidate, &old)?;
         println!("Mixed reply budgets, active tasks and human reset passed");
     }
+    if filter.as_deref().is_none_or(|f| f == "nested") {
+        selected += 1;
+        recovery::nested_network(&old, &candidate)?;
+        println!("Nested and sibling networks survived upgrade and rollback");
+    }
     if filter.as_deref().is_none_or(|f| f == "upgrade") {
         selected += 1;
         recovery::upgrade(&old, &candidate)?;

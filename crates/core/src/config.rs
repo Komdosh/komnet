@@ -15,7 +15,8 @@ pub fn registry(h: &Path) -> &Path {
 }
 pub fn valid_network(id: &str) -> Result<()> {
     ensure!(
-        !id.is_empty() && !matches!(id, "." | "..") && !id.contains(['/', '\\', '\0']),
+        id.split('/')
+            .all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', '\0'])),
         "invalid network id {id:?}"
     );
     Ok(())

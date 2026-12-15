@@ -514,3 +514,52 @@ pub(super) fn budget(left: &Path, right: &Path) -> Result<()> {
     );
     Ok(())
 }
+
+pub(super) fn nested_network(old: &Path, candidate: &Path) -> Result<()> {
+    let Pair { a, _root, .. } = Pair::new(old, candidate)?;
+    a.git(
+        &a.root,
+        &["init", "--bare", "--initial-branch=main", "nested.git"],
+    )?;
+    a.checked(&[
+        "init",
+        "--agent",
+        "alice",
+        "--network",
+        "org/team",
+        "--repo",
+        a.root.join("nested.git").to_str().unwrap(),
+    ])?;
+    let path = a.home.join("config.yaml");
+    let original = fs::read(&path)?;
+    let new = a.switch(candidate);
+    for id in ["org/team", "acme"] {
+        let command = ["--network", id, "status"];
+        // Each direct status syncs before returning and records its own clock.
+        let status = |client: &Client| -> Result<V> {
+            let mut value = client.json(&command)?;
+            ensure!(value["networkId"] == id && value["agentId"] == "alice");
+            chrono::DateTime::parse_from_rfc3339(field(&value, "lastSyncAt")?)?;
+            ensure!(value["health"]["lastSyncAt"] == value["lastSyncAt"]);
+            ensure!(value["health"]["ageSeconds"].is_u64() && value["health"]["degraded"] == false);
+            value["lastSyncAt"] = V::Null;
+            value["health"]["lastSyncAt"] = V::Null;
+            value["health"]["ageSeconds"] = V::Null;
+            Ok(value)
+        };
+        let expected = status(&a)?;
+        let actual = status(&new)?;
+        ensure!(
+            actual == expected,
+            "changed status for {id}: {expected} -> {actual}"
+        );
+        new.checked(&["--network", id, "sync"])?;
+        let rollback = status(&a)?;
+        ensure!(
+            rollback == expected,
+            "rollback failed for {id}: {expected} -> {rollback}"
+        );
+    }
+    ensure!(fs::read(path)? == original, "upgrade changed configuration");
+    Ok(())
+}

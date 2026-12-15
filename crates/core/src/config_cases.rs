@@ -86,3 +86,26 @@ fn k208_invalid_ids() {
         assert!(machine(&json!({"id":id})).is_err())
     }
 }
+
+#[test]
+fn legacy_network_names_accept_nested_components_but_reject_aliases() {
+    for id in ["single", "org/team", "org/product/dev"] {
+        valid_network(id).unwrap();
+    }
+    for id in [
+        "",
+        "/",
+        "/team",
+        "team/",
+        "org//team",
+        "org/./team",
+        "..",
+        "org/..",
+        "../team",
+        "org/../team",
+        "org\\team",
+        "org/\0",
+    ] {
+        assert!(valid_network(id).is_err(), "{id:?}");
+    }
+}
