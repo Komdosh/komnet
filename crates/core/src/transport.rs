@@ -222,10 +222,15 @@ pub(crate) fn resolve_git<'a>(candidates: &'a [String], search_path: &str) -> Re
 #[path = "git_discovery_cases.rs"]
 mod git_discovery_cases;
 
-fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<std::io::Result<Vec<u8>>> {
+fn drain(
+    mut pipe: impl Read + Send + 'static,
+    eof: std::sync::mpsc::Sender<()>,
+) -> thread::JoinHandle<std::io::Result<Vec<u8>>> {
     thread::spawn(move || {
         let mut bytes = vec![];
-        pipe.read_to_end(&mut bytes)?;
+        let count = pipe.read_to_end(&mut bytes);
+        let _ = eof.send(());
+        count?;
         Ok(bytes)
     })
 }
@@ -374,8 +379,12 @@ impl GitProcess<'_> {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
-        let out = drain(child.stdout.take().unwrap());
-        let err = drain(child.stderr.take().unwrap());
+        // A short Git command normally closes both pipes on exit. Wake the
+        // waiter promptly, but still poll cancellation when a child is silent.
+        // Keep one sender here for children that close both pipes before exiting.
+        let (eof, events) = std::sync::mpsc::channel();
+        let out = drain(child.stdout.take().unwrap(), eof.clone());
+        let err = drain(child.stderr.take().unwrap(), eof.clone());
         // Write independently so a reader that stalls on stdin remains cancellable.
         let writer = child.stdin.take().map(|mut pipe| {
             let text = input.unwrap_or_default().to_owned();
@@ -409,8 +418,11 @@ impl GitProcess<'_> {
                     libc::kill(-(child.id() as i32), sig);
                 }
             }
-            thread::sleep(Duration::from_millis(delay));
-            delay = (delay * 2).min(20);
+            if events.recv_timeout(Duration::from_millis(delay)).is_ok() {
+                delay = 1;
+            } else {
+                delay = (delay * 2).min(20);
+            }
         };
         if let Some(writer) = writer {
             let sent = writer.join().map_err(|_| anyhow!("stdin interrupted"))?;
