@@ -40,6 +40,9 @@ the on-disk format any implementation must obey.
 **Decisions:** [`adr/`](adr/) — one file per significant call, each recording the
 alternatives rejected and why.
 
+The [Rust migration plan](../tasks/plan.md) tracks compatibility, the proposed GitHub Actions
+release process, and the checks required before removing TypeScript.
+
 ---
 
 ## The design in one page
