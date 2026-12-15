@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Layout } from '@komnet/core';
@@ -40,6 +42,25 @@ try {
   const file=join(root,'NOTICE.txt');
   await d.createNotifier('file',file).notify({title:'Private test',body:'Description'});
   assert.match(readFileSync(file,'utf8'), /Private test.*Description/);
+  // Hold a request open until the caller closes its connection.
+  const idle = createServer();
+  const path = join(root,'idle.sock');
+  idle.listen(path);
+  await once(idle,'listening');
+  const connection = once(idle,'connection');
+  const waiting = await d.DaemonClient.connect(path);
+  const [peer] = await connection;
+  try {
+    const received = once(peer,'data',{signal:AbortSignal.timeout(5000)});
+    const pending = assert.rejects(waiting.request('ping',{},undefined,5000),/client closed/);
+    await received;
+    const disconnected = once(peer,'end');
+    waiting.close();
+    waiting.close();
+    const cancelled = Promise.all([pending,disconnected]).then(() => true);
+    assert.equal(await Promise.race([cancelled,sleep(2000,false,{ref:false})]),true);
+    await assert.rejects(waiting.request('ping'),/daemon client is closed/);
+  } finally { waiting.close(); peer.destroy(); idle.close(); }
   await assert.rejects(d.DaemonClient.connect(layout.socketPath),d.DaemonUnavailableError);
   const direct = await d.openBackend({layout,forceDirect:true});
   assert.equal(direct.mode,'direct');

@@ -8,6 +8,8 @@ use komnet_daemon::{
 use napi_derive::napi;
 use serde_json::{Value as V, json};
 use std::{
+    net::Shutdown,
+    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread::JoinHandle,
@@ -156,6 +158,7 @@ enum Channel {
 pub struct NativeChannel {
     state: Arc<Mutex<Option<Channel>>>,
     mode: String,
+    interrupt: Mutex<Option<UnixStream>>,
 }
 #[napi]
 impl NativeChannel {
@@ -165,6 +168,11 @@ impl NativeChannel {
     }
     #[napi]
     pub fn close(&self) {
+        // A pending request owns the client mutex. Interrupt its socket read
+        // before waiting for that mutex, so close also releases the peer.
+        if let Some(socket) = self.interrupt.lock().unwrap().take() {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
         // Do not block the event loop on an outstanding request.
         let state = self.state.clone();
         if let Ok(mut guard) = state.try_lock() {
@@ -235,10 +243,13 @@ pub async fn connect_daemon(path: String, timeout: u32) -> napi::Result<NativeCh
     .await
     .map_err(js_err)?
     .map_err(js_err)?;
-    let socket = Client::from_socket(conn.into_std().map_err(js_err)?).map_err(js_err)?;
+    let stream = conn.into_std().map_err(js_err)?;
+    let interrupt = stream.try_clone().map_err(js_err)?;
+    let socket = Client::from_socket(stream).map_err(js_err)?;
     Ok(NativeChannel {
         state: Arc::new(Mutex::new(Some(Channel::Socket(socket)))),
         mode: "daemon".into(),
+        interrupt: Mutex::new(Some(interrupt)),
     })
 }
 
@@ -273,6 +284,7 @@ pub async fn native_backend(options: String) -> napi::Result<NativeChannel> {
         Ok(NativeChannel {
             state: Arc::new(Mutex::new(Some(Channel::Backend(conn)))),
             mode,
+            interrupt: Mutex::default(),
         })
     })
     .await

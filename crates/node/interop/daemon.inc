@@ -61,12 +61,17 @@ export class DaemonClient {
     catch { return false; }
     finally { client.close(); }
   }
-  request(method, params, network, timeout) {
-    return request(this.#channel, method, params, network, timeout);
+  async request(method, params, network, timeout) {
+    if (!this.#channel) throw new Error('daemon client is closed');
+    try { return await request(this.#channel, method, params, network, timeout); }
+    catch (error) {
+      if (!this.#channel) throw new Error('client closed');
+      throw error;
+    }
   }
   async identity() { return (await this.request('ping', {}, undefined, 5000)).agent ?? null; }
   async openSession(environment, network) { await this.request('sessionOpen', { environment }, network); }
-  close() { this.#channel.close(); }
+  close() { this.#channel?.close(); this.#channel = undefined; }
 }
 export async function openBackend({ layout, client, ...options } = {}) {
   const environment = client === undefined ? undefined : { client, platform: process.platform, architecture: process.arch };
