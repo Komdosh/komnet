@@ -139,6 +139,15 @@ pin to the old plugin tag until the matching binary is installed. Exercise both 
    protocol → core → daemon → mcp → komnet. Stage packages under a non-default distribution
    tag, verify pinned installs with bounded propagation retries, then advance stable tags in
    dependency order. Verify unpinned global install, imports and `npx komnet mcp`.
+   For a new name, npm can also create `latest` on first publication. Inspect tags
+   directly. Existing libraries and the CLI keep their previous stable tags until
+   the pinned installs and imports pass.
+   When npm acknowledges a write but still reports a missing version, poll for
+   visibility for up to 15 minutes per package and compare the registry SHA-512
+   integrity with the original tarball.
+   If processing outlasts the workflow window, wait for that comparison to succeed
+   before retrying the failed publication job. A 404 during processing cannot
+   establish that the write failed.
 7. **Publish the MCP Registry entry last.** Require the exact npm version to be installable
    first. Use the pinned publisher and GitHub OIDC. Check the exact name and version before
    writing, poll until the entry is visible, and start the advertised command. Record all

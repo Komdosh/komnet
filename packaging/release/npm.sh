@@ -47,11 +47,17 @@ for i in "${!packages[@]}"; do
   file=${files[i]}
   if ! present "$package" "$file"; then
     npm publish "$file" --provenance --access public --tag staging
-    for _ in {1..12}; do
-      if present "$package" "$file"; then break; fi
-      sleep 5
+    # npm can acknowledge the write minutes before the version is readable.
+    # Retry only the digest check, never the publication.
+    # Check every five seconds for one minute, then every 15 for 14 more.
+    for attempt in {1..68}; do
+      if present "$package" "$file"; then continue 2; fi
+      if (( attempt <= 12 )); then sleep 5; else sleep 15; fi
     done
-    present "$package" "$file"
+    present "$package" "$file" || {
+      echo "npm accepted $package@$version but it is still processing. Check visibility before resuming this release." >&2
+      exit 1
+    }
   fi
 done
 install_pinned() {

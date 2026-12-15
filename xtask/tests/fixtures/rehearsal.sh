@@ -87,6 +87,12 @@ test "$*" = "komnet mcp" || exit 32
 cat >/dev/null
 jq -n '{result:{serverInfo:{version:"2.1.0"}}},{result:{tools:[range(18)]}}'
 SCRIPT
+cat >"$HOME/tools/sleep" <<'SCRIPT'
+#!/bin/sh
+set -eu
+case "$*" in 5|15) ;; *) exit 1 ;; esac
+echo "$1" >>"$HOME/registry-sleeps"
+SCRIPT
 cat >"$HOME/tools/curl" <<'SCRIPT'
 #!/bin/bash
 set -eu
@@ -98,6 +104,21 @@ case "$url" in
     if [[ $url == https://registry.npmjs.org/* ]]; then
       name=${url#https://registry.npmjs.org/}
       src="$HOME/registry/${name%/*}"
+      if [[ $name == @komnet%2fcore/2.1.0 && -f $src && -f $HOME/processing ]]; then
+        echo 404
+        exit 0
+      fi
+      # npm may accept a publish before serving the new version. Exercise
+      # over ten minutes of missing reads without sleeping in the test.
+      if [[ $name == @komnet%2fdaemon/2.1.0 && -f $src ]]; then
+        attempts=0
+        if [[ -f $HOME/lag ]]; then attempts=$(cat "$HOME/lag"); fi
+        if (( attempts < 51 )); then
+          echo $((attempts + 1)) >"$HOME/lag"
+          echo 404
+          exit 0
+        fi
+      fi
     else src="$HOME/mcp"; fi
     while [[ $1 != -o ]]; do shift; done
     if [[ -f "$src" ]]; then cp "$src" "$2"; echo 200; else echo 404; fi ;;
@@ -135,7 +156,7 @@ chmod +x "$HOME/komnet" "$HOME/mcp-publisher" "$HOME/tools/"*
 tar -czf "$HOME/mock.tar.gz" -C "$HOME" mcp-publisher
 rm "$HOME/mcp-publisher"
 export PATH="$HOME/tools:$PATH"
-for mock in gh curl npm npx node cargo; do [[ $(command -v "$mock") == "$HOME/tools/$mock" ]] || exit 1; done
+for mock in gh curl npm npx node cargo sleep; do [[ $(command -v "$mock") == "$HOME/tools/$mock" ]] || exit 1; done
 sed 's,example.invalid/repo,github.com/Komdosh/komnet,g' CHANGELOG.md >"$HOME/changes"
 cp "$HOME/changes" CHANGELOG.md
 echo dist-bin/ >.gitignore
@@ -231,7 +252,21 @@ GITHUB_RUN_ID=456 bash "$SCRIPTS/resolve.sh"
 rm "$HOME/fail"
 mv "$HOME/publication" "$HOME/first"
 bash "$SCRIPTS/github.sh"
+# A delayed write must stop promotion at the deadline. Once it is readable,
+# recovery must verify the published bytes and continue without a second write.
+touch "$HOME/processing"
+if bash "$SCRIPTS/npm.sh" 2>"$HOME/timeout"; then exit 65; fi
+grep -Fq 'npm accepted @komnet/core@2.1.0 but it is still processing' "$HOME/timeout"
+test "$(wc -l <"$HOME/published")" -eq 8
+test ! -s "$HOME/stable"
+test "$(wc -l <"$HOME/registry-sleeps")" -eq 68
+test "$(awk '{ sum += $1 } END { print sum }' "$HOME/registry-sleeps")" -eq 900
+rm "$HOME/processing" "$HOME/registry-sleeps"
 bash "$SCRIPTS/npm.sh"
+test "$(cat "$HOME/lag")" -eq 51
+test "$(wc -l <"$HOME/registry-sleeps")" -eq 51
+test "$(head -12 "$HOME/registry-sleeps" | grep -cx 5)" -eq 12
+test "$(tail -39 "$HOME/registry-sleeps" | grep -cx 15)" -eq 39
 # Untrusted bytes must fail before publisher extraction or invocation.
 if bash "$SCRIPTS/mcp.sh"; then exit 61; fi
 test ! -e "$HOME/mcp-publisher"

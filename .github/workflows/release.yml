@@ -73,7 +73,8 @@ jobs:
        (needs.resolve.outputs.build == 'false' && needs.native.result == 'skipped' && needs.npm.result == 'skipped'))
     runs-on: ubuntu-latest
     environment: publishing
-    timeout-minutes: 45
+    # Allow 15 minutes per package for registry propagation, plus installer and promotion checks.
+    timeout-minutes: 210
     permissions:
       contents: write
       actions: read
