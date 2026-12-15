@@ -12,6 +12,10 @@ fn path(target: &str) -> Result<PathBuf> {
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".codex"))
             .join("config.toml"),
+        "claude-desktop" if cfg!(windows) => env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Roaming"))
+            .join("Claude/claude_desktop_config.json"),
         "claude-desktop" => home
             .join(if cfg!(target_os = "macos") {
                 "Library/Application Support/Claude"

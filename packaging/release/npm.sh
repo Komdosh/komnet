@@ -7,7 +7,7 @@ version=${TAG#v}
 out=${RUNNER_TEMP:?}/publication
 prefix=$out/pinned
 mkdir -p "$prefix"
-packages=( @komnet/komnet-{darwin-{x64,arm64},linux-{x64,arm64}-{gnu,musl}} @komnet/{protocol,core,daemon,mcp} komnet )
+packages=( @komnet/komnet-{win32-{x64,arm64},darwin-{x64,arm64},linux-{x64,arm64}-{gnu,musl}} @komnet/{protocol,core,daemon,mcp} komnet )
 files=()
 for package in "${packages[@]}"; do
   name=${package#@}
@@ -18,7 +18,7 @@ for package in "${packages[@]}"; do
 done
 (
   cd dist-bin/npm
-  test "$(find . -name '*.tgz' | wc -l)" -eq 11
+  test "$(find . -name '*.tgz' | wc -l)" -eq 13
   # Recompute the exact expected set. Repeated entries must never substitute
   # for a missing package, even when the repeated digest is valid.
   LC_ALL=C shasum -a 512 ./*.tgz | LC_ALL=C sort >"$out/expected"

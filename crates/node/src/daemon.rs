@@ -80,7 +80,7 @@ pub fn daemon_helper(name: String, args: String) -> V {
             "detectSupervisor" => Ok(supervisor::kind().into()),
             "unitPath" => {
                 ensure!(
-                    matches!(kind, "launchd" | "systemd"),
+                    matches!(kind, "launchd" | "systemd" | "startup"),
                     "no supervisor integration for {kind}"
                 );
                 Ok(json!(supervisor::unit_path(
@@ -239,7 +239,10 @@ impl NativeChannel {
 pub async fn connect_daemon(path: String, timeout: u32) -> napi::Result<NativeChannel> {
     let conn = tokio::time::timeout(
         Duration::from_millis(timeout as u64),
+        #[cfg(unix)]
         tokio::net::UnixStream::connect(&path),
+        #[cfg(windows)]
+        komnet_daemon::windows::connect(Path::new(&path)),
     )
     .await
     .map_err(js_err)?
@@ -275,10 +278,15 @@ pub async fn native_backend(options: String) -> napi::Result<NativeChannel> {
         let (stream, sequence, network) = conn
             .into_daemon_socket()
             .context("missing daemon connection")?;
-        stream.set_read_timeout(None)?;
-        stream.set_write_timeout(None)?;
-        stream.set_nonblocking(true)?;
-        let stream = tokio::net::UnixStream::from_std(stream)?;
+        #[cfg(unix)]
+        let stream = {
+            stream.set_read_timeout(None)?;
+            stream.set_write_timeout(None)?;
+            stream.set_nonblocking(true)?;
+            tokio::net::UnixStream::from_std(stream)?
+        };
+        #[cfg(windows)]
+        let stream = stream.pipe;
         Ok(NativeChannel {
             backend: Arc::default(),
             mode,

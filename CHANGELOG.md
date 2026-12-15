@@ -8,7 +8,11 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Install native Windows x64 and ARM64 executables with PowerShell or npm.
+  The CLI, MCP server and Node bindings share the Rust engine. The daemon
+  uses a local named pipe and supports optional startup at sign-in.
 
 ## [2.1.1] — 2026-12-15
 

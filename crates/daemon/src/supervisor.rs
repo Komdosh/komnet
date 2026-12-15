@@ -7,13 +7,21 @@ use std::{
 };
 pub const LABEL: &str = "dev.komnet.daemon";
 pub fn kind() -> &'static str {
-    if cfg!(target_os = "macos") {
+    if cfg!(windows) {
+        "startup"
+    } else if cfg!(target_os = "macos") {
         "launchd"
     } else {
         "systemd"
     }
 }
 pub fn unit_path(home: &Path, kind: &str) -> PathBuf {
+    if kind == "startup" {
+        return env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Roaming"))
+            .join("Microsoft/Windows/Start Menu/Programs/Startup/dev.komnet.daemon.lnk");
+    }
     home.join(if kind == "launchd" {
         "Library/LaunchAgents/dev.komnet.daemon.plist"
     } else {
@@ -44,6 +52,7 @@ fn quote(s: &str) -> String {
 pub fn render_unit(kind: &str, program: &str, args: &[&str], home: &Path) -> Result<String> {
     let argv = std::iter::once(program).chain(args.iter().copied());
     match kind {
+        "startup" => Ok(json!({"target":program,"arguments":args}).to_string()),
         "launchd" => {
             let values = argv
                 .map(|arg| format!("    <string>{}</string>", xml(arg)))
@@ -79,7 +88,7 @@ pub fn render_unit(kind: &str, program: &str, args: &[&str], home: &Path) -> Res
     }
 }
 pub fn user_home() -> Result<PathBuf> {
-    Ok(PathBuf::from(env::var_os("HOME").context("HOME is unset")?))
+    env::home_dir().context("missing user home directory")
 }
 pub fn install(uninstall: bool) -> Result<V> {
     let binary = env::current_exe()?;
@@ -89,6 +98,7 @@ pub fn install(uninstall: bool) -> Result<V> {
         &["daemon", "run"],
     )
 }
+#[cfg(any(test, unix))]
 fn bootstrap_launchd(replacing: bool, mut start: impl FnMut() -> bool) -> bool {
     // launchctl can acknowledge bootout before the previous process releases
     // the label. Retry only the bootstrap, never unload a successful replacement.
@@ -104,6 +114,62 @@ fn bootstrap_launchd(replacing: bool, mut start: impl FnMut() -> bool) -> bool {
     }
 }
 
+#[cfg(windows)]
+pub fn install_program(uninstall: bool, program: &str, args: &[&str]) -> Result<V> {
+    let home = user_home()?;
+    let path = unit_path(&home, kind());
+    let removed = path.try_exists()?;
+    if uninstall {
+        if removed {
+            fs::remove_file(&path)?;
+        }
+        return Ok(json!({"kind":kind(),"removed":removed}));
+    }
+    fs::create_dir_all(path.parent().unwrap())?;
+    // WScript writes a Unicode shortcut. Pass paths and argv as data only.
+    let mut args = args.to_vec();
+    let daemon = args == ["daemon", "run"];
+    if daemon {
+        args[1] = "start";
+    }
+    let unit = render_unit(kind(), program, &args, &home)?;
+    let shell = PathBuf::from(env::var_os("SystemRoot").context("SystemRoot missing")?)
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let status = Command::new(shell)
+        .args([
+            "-NonInteractive",
+            "-NoProfile",
+            "-Command",
+            r#"
+$ErrorActionPreference='Stop'
+$unit=ConvertFrom-Json $env:KOMNET_UNIT
+$link=(New-Object -ComObject WScript.Shell).CreateShortcut($env:KOMNET_LINK)
+$link.TargetPath=$unit.target
+$link.Arguments=($unit.arguments | ForEach-Object {
+    '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+}) -join ' '
+$link.WindowStyle=7
+$link.Save()
+"#,
+        ])
+        .env("KOMNET_UNIT", unit)
+        .env("KOMNET_LINK", &path)
+        .status()?;
+    anyhow::ensure!(
+        status.success() && path.is_file(),
+        "could not create the user Startup shortcut"
+    );
+    let started = daemon
+        && Command::new(program)
+            .args(args)
+            .output()
+            .is_ok_and(|o| o.status.success());
+    Ok(
+        json!({"kind":kind(),"path":path,"started":started,"hint":"Starts at sign-in. Use komnet daemon stop to stop the current daemon."}),
+    )
+}
+
+#[cfg(unix)]
 pub fn install_program(uninstall: bool, program: &str, args: &[&str]) -> Result<V> {
     let home = user_home()?;
     let kind = kind();

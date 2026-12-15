@@ -176,6 +176,7 @@ fn k389_project_role() {
         "Architecture coordinator"
     )
 }
+#[cfg(unix)]
 #[test]
 fn bound_session_updates_role_separately_only_with_legacy_daemon() {
     use std::os::unix::net::UnixListener;
@@ -518,7 +519,10 @@ fn k409_search_history() {
         search[0]["message"]["header"]["id"],
         m["message"]["header"]["id"]
     );
-    let hist = c.call("read", json!({"room":"general","since":"1970-01-01"}));
+    let hist = c.call(
+        "read",
+        json!({"room":"general","since":"1970-01-01T00:00:00Z"}),
+    );
     assert_eq!(hist[0]["header"]["id"], m["message"]["header"]["id"])
 }
 #[test]
@@ -709,6 +713,7 @@ fn k413_shared_daemon() {
     shared("daemon")
 }
 
+#[cfg(unix)]
 #[test]
 fn signals_detach_even_with_stdin_open() {
     let t = Test::pair();

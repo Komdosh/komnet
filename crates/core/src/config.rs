@@ -2,7 +2,7 @@ use super::*;
 pub fn home() -> PathBuf {
     env::var_os("KOMNET_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".komnet"))
+        .unwrap_or_else(|| env::home_dir().unwrap_or_default().join(".komnet"))
 }
 pub fn registry(h: &Path) -> &Path {
     if let Some(parent) = h.parent()
@@ -15,8 +15,9 @@ pub fn registry(h: &Path) -> &Path {
 }
 pub fn valid_network(id: &str) -> Result<()> {
     ensure!(
-        id.split('/')
-            .all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', '\0'])),
+        id.split('/').all(|part| !matches!(part, "" | "." | "..")
+            && !part.contains(['\\', '\0'])
+            && (!cfg!(windows) || !part.contains(':'))),
         "invalid network id {id:?}"
     );
     Ok(())
@@ -50,7 +51,9 @@ pub(crate) fn machine(prior: &V) -> Result<V> {
     Ok(json!({"id":id,"label":label}))
 }
 pub(crate) fn config_defaults() -> Result<V> {
-    let user = env::var("USER").unwrap_or_else(|_| "unknown".into());
+    let user = env::var("USER")
+        .or_else(|_| env::var("USERNAME"))
+        .unwrap_or_else(|_| "unknown".into());
     let tz = env::var("TZ")
         .ok()
         .or_else(|| {
@@ -169,7 +172,7 @@ fn init(h: &Path, network: Option<&str>, p: &V, add: bool) -> Result<V> {
     let derived = wire::slugify(
         remote
             .trim_end_matches(".git")
-            .rsplit(['/', ':'])
+            .rsplit(['/', '\\', ':'])
             .next()
             .unwrap_or("komnet"),
         63,
@@ -246,7 +249,15 @@ fn init(h: &Path, network: Option<&str>, p: &V, add: bool) -> Result<V> {
     let record = net.record();
     let local = Path::new(remote);
     let url = if local.is_dir() {
-        fs::canonicalize(local)?.to_string_lossy().to_string()
+        let canonical = fs::canonicalize(local)?;
+        let url = canonical.to_string_lossy();
+        #[cfg(windows)]
+        let url = if let Some(share) = url.strip_prefix(r"\\?\UNC\") {
+            format!(r"\\{share}")
+        } else {
+            url.strip_prefix(r"\\?\").unwrap_or(&url).to_owned()
+        };
+        url.to_string()
     } else {
         remote.to_owned()
     };
@@ -264,7 +275,7 @@ fn init(h: &Path, network: Option<&str>, p: &V, add: bool) -> Result<V> {
     let actual = git(&store, &["config", "--get", "remote.origin.url"])?;
     let same_local = local.is_dir()
         && Path::new(&actual).is_absolute()
-        && fs::canonicalize(&actual).is_ok_and(|p| p == Path::new(&url));
+        && fs::canonicalize(&actual).is_ok_and(|p| fs::canonicalize(local).is_ok_and(|l| p == l));
     ensure!(
         actual == url || same_local,
         "network {id} already has a Git store for a different transport. Preserve it and retry with the original repository or another network name."

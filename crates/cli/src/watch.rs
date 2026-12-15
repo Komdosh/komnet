@@ -3,7 +3,6 @@ use std::{
     collections::{HashSet, VecDeque},
     time::{Duration, Instant},
 };
-use tokio::signal::unix::{SignalKind, signal};
 #[derive(Default)]
 pub(super) struct Seen {
     ids: HashSet<String>,
@@ -251,8 +250,7 @@ pub fn run(a: &Args, be: &mut Connection) -> Result<i32> {
         .enable_all()
         .build()?;
     let result = rt.block_on(async {
-        let mut interrupt = signal(SignalKind::interrupt())?;
-        let mut term = signal(SignalKind::terminate())?;
+        let (mut term, mut interrupt) = komnet_daemon::shutdown_signals()?;
         if direct {
             let _ = be.call(Announce, json!({"status":"live","session":session}), None);
         }

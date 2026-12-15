@@ -140,8 +140,16 @@ jobs:
           esac
       - run: git diff --exit-code
 
+  windows:
+    needs: libraries
+    uses: ./.github/workflows/windows.yml
+    with:
+      revision: ${{ inputs.revision }}
+      bundle: ${{ inputs.bundle }}
+      channel: npm
+
   assemble:
-    needs: packages
+    needs: [packages, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -154,16 +162,16 @@ jobs:
         run: |
           set -euo pipefail
           cd npm-set
-          test "$(find . -name '*.tgz' | wc -l)" = 11
+          test "$(find . -name '*.tgz' | wc -l)" = 13
           version=$(tar -xOf komnet-[0-9]*.tgz package/package.json | jq -er .version)
-          for package in komnet @komnet/{core,protocol,mcp,daemon} @komnet/komnet-{darwin-{x64,arm64},linux-{x64,arm64}-{gnu,musl}}; do
+          for package in komnet @komnet/{core,protocol,mcp,daemon} @komnet/komnet-{win32-{x64,arm64},darwin-{x64,arm64},linux-{x64,arm64}-{gnu,musl}}; do
             file="${package#@}"
             file="${file/\//-}-$version.tgz"
             tar -xOf "$file" package/package.json | jq -e --arg p "$package" --arg v "$version" '
               .name == $p and .version == $v and
               ([.dependencies // {} | to_entries[] | select(.key | startswith("@komnet/")) | .value] | all(. == $v)) and
               (if ($p | startswith("@komnet/komnet-")) then true
-               else (.optionalDependencies | length == 6 and all(. == $v)) end)'
+               else (.optionalDependencies | length == 8 and all(. == $v)) end)'
           done
           sha512sum ./*.tgz > SHA512SUMS
           sha512sum -c SHA512SUMS

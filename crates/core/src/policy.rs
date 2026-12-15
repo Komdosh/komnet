@@ -1,5 +1,6 @@
 use super::*;
 use regex::Regex;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::LazyLock;
 
@@ -191,10 +192,12 @@ pub fn local(h: &Path, init: bool) -> Result<V> {
     let path = h.join("policy.yaml");
     if init {
         fs::create_dir_all(h)?;
-        let mut f = fs::OpenOptions::new()
+        let mut options = fs::OpenOptions::new();
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut f = options
             .create_new(true)
             .write(true)
-            .mode(0o600)
             .open(&path)
             .context("policy already exists or could not be created")?;
         f.write_all(include_bytes!("policy-template.txt"))?;

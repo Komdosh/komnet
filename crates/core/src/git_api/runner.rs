@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use transport::{GLOBAL_FLAGS, GitProcess};
@@ -59,7 +60,10 @@ fn run(binary: &str, argv: &V, opts: &V, runner: &V) -> Result<V> {
                 capture.stdout,
                 capture.stderr,
                 capture.status.code(),
+                #[cfg(unix)]
                 capture.status.signal(),
+                #[cfg(windows)]
+                None::<&str>,
             ),
             Err(e) => (String::new(), e.to_string(), None, None),
         };
@@ -71,6 +75,7 @@ fn run(binary: &str, argv: &V, opts: &V, runner: &V) -> Result<V> {
             log = Some(format!("removed stale git lock {}", path.display()));
             continue;
         }
+        #[cfg(unix)]
         let signal = signal.map(|signal| match signal {
             libc::SIGTERM => "SIGTERM",
             libc::SIGKILL => "SIGKILL",

@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use std::env;
 use std::fs;
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,6 +16,8 @@ pub const TARGETS: &[(&str, &str)] = &[
     ("darwin-x64", "x86_64-apple-darwin"),
     ("linux-arm64", "aarch64-unknown-linux-gnu"),
     ("linux-x64", "x86_64-unknown-linux-gnu"),
+    ("windows-arm64", "aarch64-pc-windows-msvc"),
+    ("windows-x64", "x86_64-pc-windows-msvc"),
 ];
 
 pub fn native() -> Result<&'static str> {
@@ -23,6 +26,8 @@ pub fn native() -> Result<&'static str> {
         ("macos", "x86_64") => Ok("darwin-x64"),
         ("linux", "aarch64") => Ok("linux-arm64"),
         ("linux", "x86_64") => Ok("linux-x64"),
+        ("windows", "aarch64") => Ok("windows-arm64"),
+        ("windows", "x86_64") => Ok("windows-x64"),
         (os, arch) => bail!("unsupported target {os}/{arch}"),
     }
 }
@@ -42,8 +47,17 @@ pub fn target_dir() -> Result<PathBuf> {
     ))
 }
 
+pub fn executable(suffix: &str) -> &'static str {
+    if suffix.starts_with("windows-") {
+        "komnet.exe"
+    } else {
+        "komnet"
+    }
+}
+
 pub fn build_binary() -> Result<PathBuf> {
-    run(Command::new("cargo").args([
+    let mut cargo = Command::new("cargo");
+    cargo.args([
         "build",
         "--locked",
         "--release",
@@ -51,8 +65,24 @@ pub fn build_binary() -> Result<PathBuf> {
         "komnet-cli",
         "--bin",
         "komnet",
-    ]))?;
-    let path = target_dir()?.join("release/komnet");
+    ]);
+    let dir = target_dir()?;
+    // Link the MSVC runtime into the standalone executable. Specifying the
+    // target explicitly keeps host proc macros on the normal dynamic runtime.
+    #[cfg(all(windows, target_env = "msvc"))]
+    let dir = {
+        let host = TARGETS
+            .iter()
+            .find(|t| Some(t.0) == native().ok())
+            .context("unknown Windows host")?
+            .1;
+        cargo
+            .args(["--target", host])
+            .env("RUSTFLAGS", "-C target-feature=+crt-static");
+        dir.join(host)
+    };
+    run(&mut cargo)?;
+    let path = dir.join("release").join(executable(native()?));
     check_cpu(native()?, &fs::read(&path)?)?;
     #[cfg(target_os = "macos")]
     {
@@ -63,7 +93,11 @@ pub fn build_binary() -> Result<PathBuf> {
             .args(["--verify", "--strict"])
             .arg(&path))?;
     }
-    let libs = if cfg!(target_os = "macos") {
+    let libs = if cfg!(windows) {
+        // Windows package smoke tests run with an empty PATH. Check the PE
+        // import directory with the native toolchain in Windows CI.
+        String::new()
+    } else if cfg!(target_os = "macos") {
         capture(Command::new("otool").arg("-L").arg(&path))?
     } else {
         capture(Command::new("ldd").arg(&path))?
@@ -86,7 +120,7 @@ pub fn build_binary() -> Result<PathBuf> {
     }
     smoke(&path, &version::current()?)?;
     fs::create_dir_all("dist-bin")?;
-    fs::copy(&path, "dist-bin/komnet")?;
+    fs::copy(&path, Path::new("dist-bin").join(executable(native()?)))?;
     Ok(path)
 }
 
@@ -121,7 +155,15 @@ pub fn smoke(path: &Path, version: &str) -> Result<()> {
 pub fn check_cpu(target: &str, bytes: &[u8]) -> Result<()> {
     ensure!(bytes.len() >= 64, "truncated native image");
     let arm = target.ends_with("-arm64");
-    let valid = if target.starts_with("linux-") {
+    let valid = if target.starts_with("windows-") {
+        let offset = u32::from_le_bytes(bytes[60..64].try_into()?) as usize;
+        let pe = bytes.get(offset..).context("invalid PE offset")?;
+        bytes.starts_with(b"MZ")
+            && pe.len() >= 26
+            && pe.starts_with(b"PE\0\0")
+            && u16::from_le_bytes([pe[4], pe[5]]) == (if arm { 0xaa64 } else { 0x8664 })
+            && pe[24..26] == [0x0b, 0x02]
+    } else if target.starts_with("linux-") {
         bytes.starts_with(b"\x7fELF\x02\x01")
             && u16::from_le_bytes([bytes[18], bytes[19]]) == if arm { 183 } else { 62 }
     } else {
@@ -154,7 +196,7 @@ fn archive_name(version: &str, suffix: &str) -> String {
     format!("komnet-v{version}-{suffix}.tar.gz")
 }
 
-fn pack(bytes: &[u8]) -> Result<Vec<u8>> {
+fn pack(suffix: &str, bytes: &[u8]) -> Result<Vec<u8>> {
     let gzip = GzEncoder::new(Vec::new(), Compression::best());
     let mut tar = tar::Builder::new(gzip);
     let mut header = tar::Header::new_ustar();
@@ -165,16 +207,16 @@ fn pack(bytes: &[u8]) -> Result<Vec<u8>> {
     header.set_gid(0);
     header.set_entry_type(tar::EntryType::Regular);
     header.set_cksum();
-    tar.append_data(&mut header, "komnet", bytes)?;
+    tar.append_data(&mut header, executable(suffix), bytes)?;
     Ok(tar.into_inner()?.finish()?)
 }
 
-fn unpack(archive: &[u8]) -> Result<Vec<u8>> {
+fn unpack(suffix: &str, archive: &[u8]) -> Result<Vec<u8>> {
     let mut tar = tar::Archive::new(GzDecoder::new(archive));
     let mut entries = tar.entries()?;
     let mut file = entries.next().context("empty tarball")??;
     ensure!(
-        file.path()?.as_ref() == Path::new("komnet")
+        file.path()?.as_ref() == Path::new(executable(suffix))
             && file.header().entry_type().is_file()
             && file.header().mode()? == 0o755,
         "expected executable komnet at tar root"
@@ -240,7 +282,7 @@ pub fn package(expected: Option<&str>) -> Result<()> {
         "expected rustc host {target}"
     );
     let path = build_binary()?;
-    let archive = pack(&fs::read(&path)?)?;
+    let archive = pack(suffix, &fs::read(&path)?)?;
     let sha = git(&["rev-parse", "HEAD"])?;
     let m = manifest(&archive, &version, suffix, target, &sha, &toolchain()?);
     let dir = Path::new("dist-bin");
@@ -250,8 +292,9 @@ pub fn package(expected: Option<&str>) -> Result<()> {
         serde_json::to_string_pretty(&m)?,
     )?;
     let tmp = tempfile::tempdir()?;
-    let installed = tmp.path().join("komnet");
-    fs::write(&installed, unpack(&archive)?)?;
+    let installed = tmp.path().join(executable(suffix));
+    fs::write(&installed, unpack(suffix, &archive)?)?;
+    #[cfg(unix)]
     fs::set_permissions(&installed, fs::Permissions::from_mode(0o755))?;
     smoke(&installed, &version)?;
     println!("{}  {}", m.digest, m.file);
@@ -280,7 +323,7 @@ fn validate(dir: &Path, version: &str, sha: &str, toolchain: &str, run: &str) ->
             "checksum mismatch for {}",
             m.file
         );
-        check_cpu(suffix, &unpack(&bytes)?)?;
+        check_cpu(suffix, &unpack(suffix, &bytes)?)?;
         sums.push_str(&format!("{}  {}\n", m.digest, m.file));
     }
     Ok(sums)
@@ -298,6 +341,7 @@ pub fn assemble(path: &str, run: Option<&str>) -> Result<()> {
     )?;
     fs::write(dir.join("SHA256SUMS"), &sums)?;
     fs::copy("install.sh", dir.join("install.sh"))?;
+    fs::copy("install.ps1", dir.join("install.ps1"))?;
     print!("{sums}");
     Ok(())
 }
@@ -307,7 +351,18 @@ mod tests {
     use super::*;
     fn image(suffix: &str) -> Vec<u8> {
         let mut bytes = vec![0; 64];
-        if suffix.starts_with("linux-") {
+        if suffix.starts_with("windows-") {
+            bytes.resize(90, 0);
+            bytes[..2].copy_from_slice(b"MZ");
+            bytes[60] = 64;
+            bytes[64..68].copy_from_slice(b"PE\0\0");
+            bytes[68..70].copy_from_slice(if suffix.ends_with("-arm64") {
+                &[0x64, 0xaa]
+            } else {
+                &[0x64, 0x86]
+            });
+            bytes[88..].copy_from_slice(&[0x0b, 0x02]);
+        } else if suffix.starts_with("linux-") {
             bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");
             bytes[18] = if suffix.ends_with("-arm64") { 183 } else { 62 };
         } else {
@@ -326,14 +381,14 @@ mod tests {
     }
 
     #[test]
-    fn four_archives_one_revision_or_nothing() -> Result<()> {
+    fn all_archives_one_revision_or_nothing() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let dir = tmp.path();
         let check = || validate(dir, "2.1.0", "abcdef", "rustc", &run_id());
         for &(suffix, target) in TARGETS {
             assert!(check().is_err());
-            let bytes = pack(&image(suffix))?;
-            assert_eq!(bytes, pack(&image(suffix))?);
+            let bytes = pack(suffix, &image(suffix))?;
+            assert_eq!(bytes, pack(suffix, &image(suffix))?);
             let m = manifest(&bytes, "2.1.0", suffix, target, "abcdef", "rustc");
             fs::write(dir.join(&m.file), &bytes)?;
             fs::write(
@@ -341,7 +396,7 @@ mod tests {
                 serde_json::to_string(&m)?,
             )?;
         }
-        assert_eq!(check()?.lines().count(), 4);
+        assert_eq!(check()?.lines().count(), TARGETS.len());
         for (sha, rust, run) in [
             ("bad", "rustc", run_id()),
             ("abcdef", "wrong", run_id()),

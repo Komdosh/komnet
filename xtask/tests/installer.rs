@@ -186,7 +186,7 @@ fn installer_refuses_bad_platform_git_or_tag() {
     let i = Install::new();
     for (key, value, reason) in [
         ("CPU", "riscv64", "unsupported architecture"),
-        ("OS", "MINGW64", "no win32 artifact"),
+        ("OS", "MINGW64", "install.ps1"),
         ("GIT_TEST_VERSION", "2.41.0", "git 2.42+"),
         ("KOMNET_VERSION", "../../bad", "invalid release"),
     ] {

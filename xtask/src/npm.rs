@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
@@ -16,6 +17,8 @@ const PLATFORMS: &[&str] = &[
     "linux-arm64-gnu",
     "linux-x64-musl",
     "linux-arm64-musl",
+    "win32-x64",
+    "win32-arm64",
 ];
 const LIBRARIES: &[&str] = &["protocol", "core", "daemon", "mcp", "cli"];
 
@@ -29,13 +32,18 @@ fn platform_manifest(suffix: &str, version: &str) -> Result<Value> {
         "unsupported npm platform: {suffix}"
     );
     let mut split = suffix.split('-');
+    let executable = if suffix.starts_with("win32-") {
+        "komnet.exe"
+    } else {
+        "komnet"
+    };
     let mut doc = json!({
         "name":platform_name(suffix),"version":version,"license":"MIT",
         "description":"Native komnet executable and Node-API bindings",
         "repository":{"type":"git","url":"git+https://github.com/Komdosh/komnet.git"},
         "engines":{"node":">=24.0.0"},"publishConfig":{"access":"public"},
         "os":[split.next().unwrap()],"cpu":[split.next().unwrap()],
-        "files":["komnet","komnet.node","LICENSE"]
+        "files":[executable,"komnet.node","LICENSE"]
     });
     if let Some(libc) = split.next() {
         doc["libc"] = json!([if libc == "gnu" { "glibc" } else { "musl" }]);
@@ -88,7 +96,7 @@ fn loader(version: &str) -> String {
 import { arch, platform, report } from 'node:process';
 
 export const requireNative = createRequire(import.meta.url);
-if (!['linux', 'darwin'].includes(platform) || !['x64', 'arm64'].includes(arch)) {
+if (!['linux', 'darwin', 'win32'].includes(platform) || !['x64', 'arm64'].includes(arch)) {
   throw new Error('komnet has no native package for ' + platform + '/' + arch + '. See the source installation instructions.');
 }
 const libc = platform === 'linux' ? (report.getReport().header.glibcVersionRuntime ? '-gnu' : '-musl') : '';
@@ -98,7 +106,7 @@ let executable;
 try {
   if (requireNative(pkg + '/package.json').version !== '@VERSION@') throw new Error('version mismatch');
   binding = requireNative.resolve(pkg + '/komnet.node');
-  executable = requireNative.resolve(pkg + '/komnet');
+  executable = requireNative.resolve(pkg + (platform === 'win32' ? '/komnet.exe' : '/komnet'));
 } catch (cause) {
   throw new Error('Install ' + pkg + '@@VERSION@ or reinstall komnet with npm --include=optional.', { cause });
 }
@@ -143,7 +151,18 @@ fn shim(lib: &str) -> Result<String> {
         _ => bail!("unexpected executable for {lib}"),
     };
     Ok(format!(
-        "#!/usr/bin/env node\nimport {{ executable }} from './platform.js';\nprocess.execve(executable, [executable, ...{}, ...process.argv.slice(2)], process.env);\n",
+        r#"#!/usr/bin/env node
+import {{ spawnSync }} from 'node:child_process';
+import {{ executable }} from './platform.js';
+const args = [...{}, ...process.argv.slice(2)];
+if (process.platform === 'win32') {{
+  const child = spawnSync(executable, args, {{ stdio: 'inherit', windowsHide: true }});
+  if (child.error) throw child.error;
+  process.exitCode = child.status ?? 1;
+}} else {{
+  process.execve(executable, [executable, ...args], process.env);
+}}
+"#,
         serde_json::to_string(args)?
     ))
 }
@@ -155,7 +174,7 @@ fn pack(dir: &Path, doc: &Value, dest: &Path) -> Result<()> {
         serde_json::to_string_pretty(doc)? + "\n",
     )?;
     let result = capture(
-        Command::new("npm")
+        Command::new(if cfg!(windows) { "npm.cmd" } else { "npm" })
             .args(["pack", "--ignore-scripts", "--json", "--pack-destination"])
             .arg(dest)
             .current_dir(dir),
@@ -186,7 +205,7 @@ fn platform(version: &str, dest: &Path, prebuilt: bool) -> Result<()> {
             }
         )
     } else {
-        host.to_owned()
+        host.replace("windows-", "win32-")
     };
     let dir = tempfile::tempdir()?;
     let binary = if prebuilt {
@@ -203,14 +222,16 @@ fn platform(version: &str, dest: &Path, prebuilt: bool) -> Result<()> {
         run(Command::new("cargo").args(["build", "--locked", "--release", "-p", "komnet-node"]))?;
         binary
     };
-    let ext = if cfg!(target_os = "macos") {
-        "dylib"
+    let file = if cfg!(windows) {
+        "komnet_node.dll"
+    } else if cfg!(target_os = "macos") {
+        "libkomnet_node.dylib"
     } else {
-        "so"
+        "libkomnet_node.so"
     };
-    let binding = archive::target_dir()?.join(format!("release/libkomnet_node.{ext}"));
+    let binding = archive::target_dir()?.join(format!("release/{file}"));
     archive::check_cpu(host, &fs::read(&binding)?)?;
-    fs::copy(binary, dir.path().join("komnet"))?;
+    fs::copy(binary, dir.path().join(archive::executable(host)))?;
     fs::copy(binding, dir.path().join("komnet.node"))?;
     let load = "const binding = require('./komnet.node'); if (!Object.keys(binding).length) throw new Error('empty native module')";
     run(Command::new("node")
@@ -242,6 +263,7 @@ fn libraries(version: &str, dest: &Path) -> Result<()> {
         if doc.get("bin").is_some() {
             let bin = dist.join("bin.js");
             fs::write(&bin, shim(lib)?)?;
+            #[cfg(unix)]
             fs::set_permissions(&bin, fs::Permissions::from_mode(0o755))?;
         }
         run(Command::new("node")
@@ -255,7 +277,7 @@ fn libraries(version: &str, dest: &Path) -> Result<()> {
 pub fn build(args: &[&str]) -> Result<()> {
     let version = version::verify(None)?;
     fs::create_dir_all("dist-bin/npm")?;
-    let dest = fs::canonicalize("dist-bin/npm")?;
+    let dest = std::env::current_dir()?.join("dist-bin/npm");
     match args {
         ["--platform-only"] => platform(&version, &dest, false),
         ["--glibc-prebuilt"] => platform(&version, &dest, true),
@@ -283,7 +305,10 @@ mod tests {
                 )?)?;
                 doc["version"] = json!(version);
                 let out = library_manifest(doc, version)?;
-                assert_eq!(out["optionalDependencies"].as_object().unwrap().len(), 6);
+                assert_eq!(
+                    out["optionalDependencies"].as_object().unwrap().len(),
+                    PLATFORMS.len()
+                );
                 for platform in PLATFORMS {
                     let p = platform_manifest(platform, version)?;
                     assert_eq!(p["version"], version);

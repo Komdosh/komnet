@@ -33,8 +33,12 @@ pub fn parse(data: &str) -> Value {
 impl Test {
     pub fn new() -> Self {
         let root = tempfile::Builder::new()
-            .prefix("kn-")
-            .tempdir_in("/tmp")
+            .prefix(if cfg!(windows) { "kn тест " } else { "kn-" })
+            .tempdir_in(if cfg!(windows) {
+                env::temp_dir()
+            } else {
+                PathBuf::from("/tmp")
+            })
             .unwrap();
         let remote = root.path().join("transport.git");
         let context = Self { root, remote };
@@ -88,7 +92,10 @@ impl Test {
             .env("USER", "test")
             .env("NO_COLOR", "1")
             .env("TMPDIR", self.root.path())
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_AUTHOR_NAME", "komnet test")
             .env("GIT_COMMITTER_NAME", "komnet test")
@@ -97,6 +104,14 @@ impl Test {
             .env("GIT_ALLOW_PROTOCOL", "file")
             .env("GIT_TERMINAL_PROMPT", "0")
             .stdin(Stdio::null());
+        #[cfg(windows)]
+        {
+            c.env("SystemRoot", env::var_os("SystemRoot").unwrap())
+                .env("USERPROFILE", &home)
+                .env("TEMP", self.root.path())
+                .env("TMP", self.root.path())
+                .env("APPDATA", home.join("AppData/Roaming"));
+        }
         c
     }
     pub fn command(&self, agent: &str) -> Command {

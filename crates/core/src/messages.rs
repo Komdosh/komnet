@@ -140,7 +140,9 @@ impl Network {
         let configured = git(&self.record(), &["config", "--path", "user.signingkey"])
             .ok()
             .map(PathBuf::from);
-        let base = PathBuf::from(env::var_os("HOME").context("missing HOME")?).join(".ssh");
+        let base = env::home_dir()
+            .context("missing home directory")?
+            .join(".ssh");
         let key=configured.into_iter().chain(["id_ed25519","id_ecdsa","id_rsa"].map(|k|base.join(k))).find(|x|x.is_file()).context("this network requires signed messages, but no SSH signing key was found. Set one with: git config user.signingkey ~/.ssh/id_ed25519.pub")?;
         let mut cmd = Command::new("ssh-keygen");
         cmd.args(["-Y", "sign", "-f"])

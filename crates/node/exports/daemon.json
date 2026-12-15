@@ -393,7 +393,7 @@
     {
       "kind": "type",
       "name": "SupervisorKind",
-      "signature": "= \"launchd\" | \"systemd\" | \"unsupported\""
+      "signature": "= \"launchd\" | \"systemd\" | \"startup\" | \"unsupported\""
     },
     {
       "kind": "const",

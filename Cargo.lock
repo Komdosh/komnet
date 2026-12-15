@@ -492,6 +492,7 @@ dependencies = [
  "rand",
  "regex",
  "serde_json",
+ "serde_yaml",
  "tempfile",
  "tokio",
  "toml_edit",
@@ -532,6 +533,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "uuid",
+ "windows-sys",
 ]
 
 [[package]]
@@ -540,6 +542,7 @@ version = "2.1.1"
 dependencies = [
  "anyhow",
  "chrono",
+ "futures-executor",
  "komnet-core",
  "libc",
  "rand",
@@ -547,6 +550,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "windows-sys",
 ]
 
 [[package]]

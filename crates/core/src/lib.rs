@@ -25,11 +25,13 @@ mod rooms;
 mod seal;
 mod state;
 mod transport;
+#[cfg(windows)]
+mod windows;
 pub mod work;
 pub use config::{binding, config, home, resolve_network, select_network};
 pub use delivery::diff_room_heads;
 pub use policy::scan;
-pub use transport::{concise as concise_failure, first_meaningful_line, git};
+pub use transport::{concise as concise_failure, first_meaningful_line, git, process_alive};
 
 #[derive(Debug)]
 pub struct Failure(pub &'static str, pub String);

@@ -1,6 +1,7 @@
 use super::*;
 use rand::Rng;
 use std::io::{ErrorKind, Read};
+#[cfg(unix)]
 use std::os::unix::{fs::MetadataExt, process::CommandExt};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -41,10 +42,48 @@ fn boot_ms() -> i64 {
     {
         return boot * 1000;
     }
+    #[cfg(windows)]
+    {
+        // SAFETY: reads the monotonic uptime and takes no pointers.
+        Utc::now().timestamp_millis()
+            - unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } as i64
+    }
+    #[cfg(unix)]
     0
 }
 
-pub struct Lock(PathBuf, u64);
+#[cfg(unix)]
+pub fn process_alive(pid: i32) -> bool {
+    // SAFETY: positive pid and signal 0 query existence without delivering a signal.
+    pid > 0
+        && (unsafe { libc::kill(pid, 0) } == 0
+            || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH))
+}
+#[cfg(windows)]
+use crate::windows::file_id;
+#[cfg(windows)]
+pub use crate::windows::process_alive;
+
+#[cfg(unix)]
+fn file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
+    let m = file.metadata()?;
+    Ok((m.dev(), m.ino()))
+}
+fn same_file(path: &Path, id: (u64, u64)) -> bool {
+    #[cfg(unix)]
+    {
+        fs::symlink_metadata(path).is_ok_and(|m| (m.dev(), m.ino()) == id)
+    }
+    #[cfg(windows)]
+    {
+        fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+            && fs::File::open(path)
+                .and_then(|f| file_id(&f))
+                .is_ok_and(|cur| cur == id)
+    }
+}
+
+pub struct Lock(PathBuf, (u64, u64));
 impl Lock {
     pub fn inspect(path: &Path) -> Result<V> {
         Self::inspect_at(path, boot_ms())
@@ -75,8 +114,7 @@ impl Lock {
         };
         let age = (Utc::now().timestamp_millis() - at).max(0);
         let local = owner == host();
-        // SAFETY: positive pid and signal 0 query existence without delivering a signal.
-        let alive=local.then(||unsafe{libc::kill(pid,0)}==0||std::io::Error::last_os_error().raw_os_error()!=Some(libc::ESRCH));
+        let alive = local.then(|| process_alive(pid));
         let stale = match alive {
             Some(live) => !live || at < boot - 60000,
             None => age > stale_ms,
@@ -101,7 +139,7 @@ impl Lock {
         loop {
             match fs::File::create_new(path) {
                 Ok(mut f) => {
-                    let lock = Self(path.to_owned(), f.metadata()?.ino());
+                    let lock = Self(path.to_owned(), file_id(&f)?);
                     serde_json::to_writer(
                         &mut f,
                         &json!({"pid":std::process::id(),"host":host(),"acquiredAt":now()}),
@@ -119,8 +157,7 @@ impl Lock {
             let holder = Self::inspect_for(path, stale_ms)?;
             if holder["stale"] == true
                 && existing.try_lock().is_ok()
-                && fs::metadata(path)
-                    .is_ok_and(|m| Some(m.ino()) == existing.metadata().ok().map(|m| m.ino()))
+                && same_file(path, file_id(&existing)?)
             {
                 match fs::remove_file(path) {
                     Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.into()),
@@ -140,7 +177,7 @@ impl Lock {
 }
 impl Drop for Lock {
     fn drop(&mut self) {
-        if fs::symlink_metadata(&self.0).is_ok_and(|m| m.ino() == self.1) {
+        if same_file(&self.0, self.1) {
             let _ = fs::remove_file(&self.0);
         }
     }
@@ -173,6 +210,26 @@ pub fn git_path() -> Result<&'static str> {
     Ok(BIN.get_or_init(|| path.to_owned()))
 }
 
+#[cfg(windows)]
+pub(crate) fn git_candidates(configured: String) -> Vec<String> {
+    let mut paths = vec![configured, "git.exe".into()];
+    for (key, suffix) in [
+        ("ProgramFiles", r"Git\cmd\git.exe"),
+        ("LOCALAPPDATA", r"Programs\Git\cmd\git.exe"),
+    ] {
+        if let Some(base) = env::var_os(key) {
+            paths.push(
+                PathBuf::from(base)
+                    .join(suffix)
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    }
+    paths
+}
+
+#[cfg(unix)]
 pub(crate) fn git_candidates(configured: String) -> [String; 6] {
     [
         configured,
@@ -218,7 +275,7 @@ pub(crate) fn resolve_git<'a>(candidates: &'a [String], search_path: &str) -> Re
     .into())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "git_discovery_cases.rs"]
 mod git_discovery_cases;
 
@@ -332,6 +389,14 @@ pub(crate) const GLOBAL_FLAGS: &[&str] = &[
     "commit.gpgsign=false",
     "-c",
     "tag.gpgsign=false",
+    #[cfg(windows)]
+    "-c",
+    #[cfg(windows)]
+    "core.autocrlf=false",
+    #[cfg(windows)]
+    "-c",
+    #[cfg(windows)]
+    "core.longpaths=true",
 ];
 
 pub(crate) struct GitProcess<'a> {
@@ -352,8 +417,11 @@ pub(crate) struct Capture {
 impl GitProcess<'_> {
     pub fn run(&self) -> Result<Capture> {
         let mut cmd = Command::new(self.program);
+        #[cfg(unix)]
+        cmd.process_group(0);
+        #[cfg(windows)]
+        crate::windows::background(&mut cmd);
         cmd.current_dir(self.cwd)
-            .process_group(0)
             .args(GLOBAL_FLAGS)
             .args(self.args)
             .env("GIT_TERMINAL_PROMPT", "0")
@@ -379,6 +447,8 @@ impl GitProcess<'_> {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
+        #[cfg(windows)]
+        let job = crate::windows::Job::attach(&child);
         // A short Git command normally closes both pipes on exit. Wake the
         // waiter promptly, but still poll cancellation when a child is silent.
         // Keep one sender here for children that close both pipes before exiting.
@@ -404,15 +474,20 @@ impl GitProcess<'_> {
             let signal = match term {
                 None if stop || start.elapsed() >= self.timeout => {
                     term = Some(Instant::now());
-                    Some(libc::SIGTERM)
+                    Some(false)
                 }
                 Some(at) if !killed && at.elapsed() >= self.grace => {
                     killed = true;
-                    Some(libc::SIGKILL)
+                    Some(true)
                 }
                 _ => None,
             };
-            if let Some(sig) = signal {
+            if let Some(force) = signal {
+                #[cfg(windows)]
+                crate::windows::stop(&mut child, job.as_ref(), force);
+                #[cfg(unix)]
+                let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
+                #[cfg(unix)]
                 // SAFETY: this is our unreaped child in its own new process group.
                 unsafe {
                     libc::kill(-(child.id() as i32), sig);
@@ -695,6 +770,6 @@ pub fn push(tree: &Path, branch: &str, attempts: u32) -> Result<u32> {
     bail!("no push attempts")
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "transport_cases.rs"]
 mod transport_cases;

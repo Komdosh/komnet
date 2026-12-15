@@ -115,8 +115,15 @@ jobs:
             dist-bin/${{ matrix.target }}.json
           if-no-files-found: error
 
+  windows:
+    uses: ./.github/workflows/windows.yml
+    with:
+      revision: ${{ inputs.revision }}
+      bundle: ${{ inputs.bundle }}
+      channel: native
+
   assemble:
-    needs: native
+    needs: [native, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -147,7 +154,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SHA"
           cargo xtask assemble dist-bin/release
           cd dist-bin/release
-          test "$(find . -name '*.tar.gz' | wc -l)" = 4
+          test "$(find . -name '*.tar.gz' | wc -l)" = 6
           sha256sum --check SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:

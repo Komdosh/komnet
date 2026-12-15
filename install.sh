@@ -38,8 +38,7 @@ detect_target() {
     Darwin) os=darwin ;;
     Linux)  os=linux ;;
     MINGW*|MSYS*|CYGWIN*)
-      die "Windows is not packaged yet — no win32 artifact is published.
-Use WSL, or build from source:  ./install.sh --from-source" ;;
+      die "Run install.ps1 from PowerShell for native Windows, or run install.sh inside WSL." ;;
     *) die "unsupported operating system: $os" ;;
   esac
   case "$arch" in

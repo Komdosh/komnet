@@ -1,7 +1,6 @@
 use super::*;
 use komnet_daemon::{Client, Options, supervisor};
 use std::{
-    os::unix::process::CommandExt,
     process::{Command, Stdio},
     thread::sleep,
     time::{Duration, Instant},
@@ -16,12 +15,6 @@ pub fn entry(program: &Path) -> Command {
     cmd
 }
 
-fn alive(pid: i32) -> bool {
-    // SAFETY: a positive PID and signal 0 query existence without signaling.
-    pid > 0
-        && (unsafe { libc::kill(pid, 0) } == 0
-            || io::Error::last_os_error().kind() == io::ErrorKind::PermissionDenied)
-}
 pub fn command(a: &Args, executable: Option<&Path>) -> Result<i32> {
     let home = &a.home;
     match a.pos(1) {
@@ -37,17 +30,21 @@ pub fn command(a: &Args, executable: Option<&Path>) -> Result<i32> {
                 out!("already running");
                 return Ok(0);
             }
-            let mut child = entry(
+            let mut cmd = entry(
                 &executable
                     .map(Path::to_owned)
                     .map_or_else(env::current_exe, Ok)?,
-            )
-            .env("KOMNET_HOME", home)
-            .process_group(0)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
+            );
+            #[cfg(unix)]
+            std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+            #[cfg(windows)]
+            std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x08000000); // CREATE_NO_WINDOW
+            let mut child = cmd
+                .env("KOMNET_HOME", home)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()?;
             for _ in 0..40 {
                 sleep(Duration::from_millis(100));
                 if probe(home).is_some() {
@@ -76,7 +73,7 @@ pub fn command(a: &Args, executable: Option<&Path>) -> Result<i32> {
             let _ = c.request(Shutdown, json!({}), None);
             drop(c);
             let limit = Instant::now() + Duration::from_secs(45);
-            while pid.map_or_else(|| probe(home).is_some(), alive) {
+            while pid.map_or_else(|| probe(home).is_some(), komnet_core::process_alive) {
                 ensure!(
                     Instant::now() < limit,
                     "the daemon is still running 45s after being asked to stop. See {}/logs/daemon.log",

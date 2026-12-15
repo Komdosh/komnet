@@ -1,12 +1,12 @@
 //! An embedding host can use nonblocking stdio. Wait below the JSON line
 //! reader so an incomplete frame survives, without changing the host's flags.
-use std::{
-    io::{self, Read, Write},
-    os::fd::AsRawFd,
-};
+use std::io::{self, Read, Write};
+#[cfg(unix)]
+use std::os::fd::AsRawFd;
 
 pub(super) struct Ready<T>(pub(super) T);
 
+#[cfg(unix)]
 impl<T: AsRawFd> Ready<T> {
     fn retry<R>(
         &mut self,
@@ -35,12 +35,14 @@ impl<T: AsRawFd> Ready<T> {
     }
 }
 
+#[cfg(unix)]
 impl<T: AsRawFd + Read> Read for Ready<T> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.retry(libc::POLLIN, |input| input.read(buf))
     }
 }
 
+#[cfg(unix)]
 impl<T: AsRawFd + Write> Write for Ready<T> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.retry(libc::POLLOUT, |output| output.write(buf))
@@ -50,7 +52,23 @@ impl<T: AsRawFd + Write> Write for Ready<T> {
     }
 }
 
-#[cfg(test)]
+#[cfg(windows)]
+impl<T: Read> Read for Ready<T> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+#[cfg(windows)]
+impl<T: Write> Write for Ready<T> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::{io::BufRead, os::unix::net::UnixStream, thread, time::Duration};

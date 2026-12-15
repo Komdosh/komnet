@@ -1,10 +1,13 @@
+#[cfg(windows)]
+use crate::windows::{ClientStream, read_chunk};
 use crate::{Framer, INBOX_DRAIN_DISABLED, Method, Request, encode};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as ClientStream;
 use std::{
     collections::HashMap,
     io::Write,
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -55,7 +58,8 @@ fn read_before(
 
 // Darwin can reject SO_RCVTIMEO after the peer closes even when a final
 // reply is still queued. Wait for data or hangup without changing the socket.
-fn read_chunk(socket: &UnixStream, bytes: &mut [u8], left: Duration) -> std::io::Result<usize> {
+#[cfg(unix)]
+fn read_chunk(socket: &ClientStream, bytes: &mut [u8], left: Duration) -> std::io::Result<usize> {
     use std::{io, os::fd::AsRawFd};
 
     let mut fd = libc::pollfd {
@@ -85,7 +89,7 @@ fn read_chunk(socket: &UnixStream, bytes: &mut [u8], left: Duration) -> std::io:
 }
 
 pub struct Client {
-    socket: UnixStream,
+    socket: ClientStream,
     sequence: u64,
     framer: Framer,
 }
@@ -95,11 +99,12 @@ impl Client {
     }
     pub fn connect_path(path: &Path) -> Result<Self> {
         Self::from_socket(
-            UnixStream::connect(path)
+            ClientStream::connect(path)
                 .with_context(|| format!("no komnet daemon at {}", path.display()))?,
         )
     }
-    pub fn from_socket(socket: UnixStream) -> Result<Self> {
+    pub fn from_socket(socket: ClientStream) -> Result<Self> {
+        #[cfg(unix)]
         socket.set_nonblocking(false)?;
         Ok(Self {
             socket,
@@ -311,7 +316,7 @@ impl Connection {
 
     /// Hand off an already verified daemon session, including its last request
     /// ID and explicit network selection, without reconnecting or re-registering.
-    pub fn into_daemon_socket(self) -> Option<(UnixStream, u64, Option<String>)> {
+    pub fn into_daemon_socket(self) -> Option<(ClientStream, u64, Option<String>)> {
         self.client
             .map(|client| (client.socket, client.sequence, self.network))
     }
@@ -370,7 +375,7 @@ impl Backend for Connection {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -422,7 +427,7 @@ mod tests {
 
     #[test]
     fn disconnect_after_mutation_does_not_retry() {
-        let (socket, mut peer) = UnixStream::pair().unwrap();
+        let (socket, mut peer) = ClientStream::pair().unwrap();
         let mut client = Client {
             socket,
             sequence: 0,
@@ -446,7 +451,7 @@ mod tests {
 
     #[test]
     fn buffered_reply_survives_immediate_peer_close() {
-        let (socket, mut peer) = UnixStream::pair().unwrap();
+        let (socket, mut peer) = ClientStream::pair().unwrap();
         let reply = b"{\"id\":1,\"ok\":false,\"error\":{\"code\":\"UNKNOWN_METHOD\"}}\n";
         peer.write_all(reply).unwrap();
         drop(peer);
@@ -489,7 +494,7 @@ mod tests {
 
     #[test]
     fn timed_out_call_does_not_consume_a_later_result() {
-        let (socket, mut peer) = UnixStream::pair().unwrap();
+        let (socket, mut peer) = ClientStream::pair().unwrap();
         let mut client = Client::from_socket(socket).unwrap();
         let error = client
             .request_with_timeout(Method::Status, json!({}), None, Duration::from_millis(50))

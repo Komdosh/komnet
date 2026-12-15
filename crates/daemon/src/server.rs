@@ -1,19 +1,22 @@
 use crate::{Cadence, Framer, Method, Request, encode, notify};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::{Value as V, json};
+#[cfg(unix)]
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::{
     collections::HashMap,
-    fs::{self, OpenOptions},
+    fs,
     io::Write,
-    os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::NamedPipeServer as ServerStream;
+#[cfg(unix)]
+use tokio::net::{UnixListener, UnixStream as ServerStream};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{UnixListener, UnixStream},
-    signal::unix::{SignalKind, signal},
     sync::{Notify, mpsc, watch},
     task::JoinSet,
 };
@@ -21,7 +24,8 @@ use tokio::{
 // A full request queue can prevent the reader from reaching EOF while all
 // handlers wait for the caller's inbox. Observe hangup without consuming the
 // next frame. Readable readiness can persist while queued data remains unread.
-async fn peer_closed(socket: &UnixStream) {
+#[cfg(unix)]
+async fn peer_closed(socket: &ServerStream) {
     while let Ok(ready) = socket.ready(tokio::io::Interest::READABLE).await {
         if ready.is_read_closed() || ready.is_error() {
             return;
@@ -140,9 +144,8 @@ impl Daemon {
         } else {
             let _ = writeln!(std::io::stderr(), "{line}");
         }
-        if let Ok(mut log) = OpenOptions::new()
+        if let Ok(mut log) = crate::private_file()
             .create(true)
-            .mode(0o600)
             .append(true)
             .open(self.options.home.join("logs/daemon.log"))
         {
@@ -597,10 +600,15 @@ impl Daemon {
         }
     }
 
-    async fn connection(self: Arc<Self>, id: u64, socket: UnixStream) -> Result<()> {
+    async fn connection(self: Arc<Self>, id: u64, socket: ServerStream) -> Result<()> {
         // Keep reading while a long inbox wait is running. EOF drops the
         // signal sender and cancels all waits on the connection.
+        #[cfg(unix)]
         let (mut reader, mut writer) = socket.into_split();
+        #[cfg(windows)]
+        let handle = std::os::windows::io::AsRawHandle::as_raw_handle(&socket) as usize;
+        #[cfg(windows)]
+        let (mut reader, mut writer) = tokio::io::split(socket);
         let (send, mut requests) = mpsc::channel(2);
         let (connected, peer) = watch::channel(());
         tokio::spawn(async move {
@@ -619,10 +627,14 @@ impl Daemon {
                 match framer.push(&buf[..n]) {
                     Ok(lines) => {
                         for line in lines {
+                            #[cfg(unix)]
+                            let closed = peer_closed(reader.as_ref());
+                            #[cfg(windows)]
+                            let closed = crate::windows::peer_closed(handle);
                             let permit = tokio::select! {
                                 biased;
                                 result = send.reserve() => result,
-                                _ = peer_closed(reader.as_ref()), if connected.is_some() => {
+                                _ = closed, if connected.is_some() => {
                                     // Cancel waits while retaining already received requests.
                                     connected.take();
                                     send.reserve().await
@@ -700,12 +712,11 @@ pub async fn serve(options: Options) -> Result<()> {
     );
     fs::create_dir_all(home.join("logs"))?;
     let path = home.join("daemon.sock");
-    let guard = OpenOptions::new()
+    let guard = crate::private_file()
         .read(true)
         .write(true)
         .truncate(false)
         .create(true)
-        .mode(0o600)
         .open(home.join("daemon.lock"))?;
     guard.try_lock().with_context(|| {
         format!(
@@ -713,35 +724,37 @@ pub async fn serve(options: Options) -> Result<()> {
             path.display()
         )
     })?;
+    #[cfg(unix)]
     if let Ok(metadata) = fs::symlink_metadata(&path) {
         ensure!(
             metadata.file_type().is_socket(),
             "refusing to replace non-socket {}",
             path.display()
         );
-        match UnixStream::connect(&path).await {
+        match ServerStream::connect(&path).await {
             Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => fs::remove_file(&path)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            _ => bail!(
+            _ => anyhow::bail!(
                 "another komnet daemon is already running on {}",
                 path.display()
             ),
         }
     }
     // Embedded instances share the host process. Only the standalone daemon owns signals.
-    let mut term = options
+    let (mut term, mut interrupt) = options
         .observer
         .is_none()
-        .then(|| signal(SignalKind::terminate()))
-        .transpose()?;
-    let mut interrupt = options
-        .observer
-        .is_none()
-        .then(|| signal(SignalKind::interrupt()))
-        .transpose()?;
-    let listener = UnixListener::bind(&path)?;
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
-    let inode = fs::metadata(&path)?.ino();
+        .then(crate::shutdown_signals)
+        .transpose()?
+        .unzip();
+    #[cfg(unix)]
+    let (listener, inode) = {
+        let listener = UnixListener::bind(&path)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        (listener, fs::metadata(&path)?.ino())
+    };
+    #[cfg(windows)]
+    let mut listener = crate::windows::Listener::bind(&path)?;
     let (stop, mut stopping) = watch::channel(false);
     let daemon = Arc::new(Daemon {
         options,
@@ -790,6 +803,7 @@ pub async fn serve(options: Options) -> Result<()> {
     }
     daemon.stop.send_replace(true);
     drop(listener);
+    #[cfg(unix)]
     if fs::symlink_metadata(&path).is_ok_and(|m| m.ino() == inode) {
         fs::remove_file(&path)?
     }

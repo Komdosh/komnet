@@ -4,9 +4,12 @@ use anyhow::{Context, Result, bail};
 use komnet_daemon::{Framer, Method, RemoteError, Request, encode};
 use serde_json::Value;
 use std::{collections::HashMap, time::Duration};
+#[cfg(unix)]
+use tokio::net::UnixStream as Stream;
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::NamedPipeClient as Stream;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::UnixStream,
     sync::{mpsc, oneshot},
     task::JoinHandle,
     time::{Instant, timeout_at},
@@ -25,7 +28,7 @@ pub(super) struct Socket {
 }
 
 impl Socket {
-    pub fn new(stream: UnixStream, sequence: u64, network: Option<String>) -> Self {
+    pub fn new(stream: Stream, sequence: u64, network: Option<String>) -> Self {
         let (calls, receiver) = mpsc::channel(16);
         Self {
             calls,
@@ -94,7 +97,7 @@ impl Drop for Socket {
     }
 }
 
-async fn serve(mut stream: UnixStream, mut calls: mpsc::Receiver<Call>, mut id: u64) -> Result<()> {
+async fn serve(mut stream: Stream, mut calls: mpsc::Receiver<Call>, mut id: u64) -> Result<()> {
     let mut pending = HashMap::<u64, oneshot::Sender<Value>>::new();
     let mut framer = Framer::default();
     let mut bytes = [0; 8192];

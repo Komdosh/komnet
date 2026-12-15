@@ -184,9 +184,7 @@ fn run_stdio(
         .enable_all()
         .build()?
         .block_on(async {
-            use tokio::signal::unix::{SignalKind, signal};
-            let mut term = signal(SignalKind::terminate())?;
-            let mut interrupt = signal(SignalKind::interrupt())?;
+            let (mut term, mut interrupt) = komnet_daemon::shutdown_signals()?;
             let (send, mut input) = tokio::sync::mpsc::channel(1);
             std::thread::spawn(move || {
                 for line in io::stdin().lock().lines() {

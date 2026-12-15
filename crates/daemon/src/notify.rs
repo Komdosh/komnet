@@ -2,9 +2,8 @@ use crate::Options;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value as V, json};
 use std::{
-    fs::{self, OpenOptions},
+    fs,
     io::Write,
-    os::unix::{fs::OpenOptionsExt, process::CommandExt},
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
@@ -96,7 +95,7 @@ fn webhook(url: &str, v: &V) -> Result<bool> {
             "--proto",
             "=http,https",
             "--output",
-            "/dev/null",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
             "--write-out",
             "%{http_code}",
             "--max-time",
@@ -135,6 +134,26 @@ pub fn deliver(options: &Options, v: &V) -> Result<()> {
             let body = sanitize(body, 180);
             let status = if cfg!(target_os = "macos") {
                 Command::new("osascript").args(["-e",&format!("display notification \"{body}\" with title \"komnet\" subtitle \"{title}\"")]).output()
+            } else if cfg!(windows) {
+                // Keep all message text out of the command and script.
+                Command::new("powershell.exe")
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        r#"$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$icon = New-Object System.Windows.Forms.NotifyIcon
+try {
+    $icon.Icon = [System.Drawing.SystemIcons]::Information
+    $icon.Visible = $true
+    $icon.ShowBalloonTip(4000, $env:KOMNET_TITLE, $env:KOMNET_BODY, 'Info')
+    Start-Sleep -Seconds 4
+} finally { $icon.Dispose() }"#,
+                    ])
+                    .env("KOMNET_TITLE", title)
+                    .env("KOMNET_BODY", body)
+                    .output()
             } else {
                 Command::new("notify-send")
                     .args([
@@ -172,10 +191,9 @@ pub fn deliver(options: &Options, v: &V) -> Result<()> {
         fs::create_dir_all(dir)?;
     }
     let mark = if urgent { "**" } else { "" };
-    let mut file = OpenOptions::new()
+    let mut file = crate::private_file()
         .append(true)
         .create(true)
-        .mode(0o600)
         .open(notice)?;
     writeln!(
         file,
@@ -202,12 +220,14 @@ pub fn activate(local: &V, recent: &mut Vec<Instant>) -> Result<bool> {
         return Ok(false);
     }
     recent.push(Instant::now());
-    let mut child = Command::new(command)
+    let mut cmd = Command::new(command);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let mut child = cmd
         .args(args[1..].iter().map(text))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .process_group(0)
         .spawn()?;
     std::thread::spawn(move || {
         let _ = child.wait();

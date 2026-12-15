@@ -1,0 +1,117 @@
+name: Windows verification
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      bundle:
+        type: boolean
+        default: false
+      channel:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ inputs.channel }} (Windows ${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: x64, cpu: x86_64 }
+          - { os: windows-11-arm, arch: arm64, cpu: aarch64 }
+    env:
+      ARCH: ${{ matrix.arch }}
+      HOST: ${{ matrix.cpu }}-pc-windows-msvc
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.bundle && github.sha || inputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: inputs.bundle
+        with:
+          name: release-tree
+          path: ${{ runner.temp }}/candidate
+      - name: Verify the exact candidate and native Rust host
+        env:
+          SHA: ${{ inputs.revision }}
+          BUNDLE: ${{ inputs.bundle }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:BUNDLE -eq 'true') {
+            $bundle = Join-Path $env:RUNNER_TEMP 'candidate/release.bundle'
+            git bundle verify $bundle
+            git fetch $bundle refs/heads/main
+            git checkout --detach FETCH_HEAD
+          }
+          if ((git rev-parse HEAD) -ne $env:SHA) { throw 'Unexpected revision' }
+          rustup set default-host $env:HOST
+          if ((rustc -vV) -notcontains "host: $env:HOST") { throw 'Unexpected Rust architecture' }
+          git --version
+      - name: Build and verify the single-file archive
+        if: inputs.channel == 'native'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo xtask package "windows-$env:ARCH"
+          $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Host*\x64\dumpbin.exe" | Select-Object -First 1
+          if (!$dumpbin) { throw 'Missing MSVC dependency inspection tool' }
+          $libs = & $dumpbin.FullName /dependents dist-bin/komnet.exe
+          $libs
+          if ($libs -match '(?i)(node|sqlite|libstd-|vcruntime|msvcp).*\.dll') { throw 'Unexpected runtime dependency' }
+          ./packaging/windows.ps1 -Arch $env:ARCH
+      - name: Native MCP sessions and daemon recovery
+        if: inputs.channel == 'native'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --locked --release -p komnet-cli --test mcp --test portability -- --test-threads=2
+      - uses: actions/upload-artifact@v7
+        if: inputs.channel == 'native'
+        with:
+          name: native-windows-${{ matrix.arch }}
+          path: |
+            dist-bin/komnet-*-windows-${{ matrix.arch }}.tar.gz
+            dist-bin/windows-${{ matrix.arch }}.json
+          if-no-files-found: error
+      - uses: actions/setup-node@v7
+        if: inputs.channel == 'npm'
+        with:
+          node-version: 24
+          architecture: ${{ matrix.arch }}
+      - if: inputs.channel == 'npm'
+        run: cargo xtask npm --platform-only
+      - uses: actions/upload-artifact@v7
+        if: inputs.channel == 'npm'
+        with:
+          name: packed-win32-${{ matrix.arch }}
+          path: dist-bin/npm/*.tgz
+          if-no-files-found: error
+      - uses: actions/download-artifact@v8
+        if: inputs.channel == 'npm'
+        with:
+          name: packed-libraries
+          path: dist-bin/npm
+      - name: Exercise installed Windows packages with Node 24
+        if: inputs.channel == 'npm'
+        run: ./packaging/windows-npm.ps1
+      - uses: actions/setup-node@v7
+        if: inputs.channel == 'npm'
+        with:
+          node-version: 26
+          architecture: ${{ matrix.arch }}
+      - name: Exercise installed Windows packages with Node 26
+        if: inputs.channel == 'npm'
+        run: ./packaging/windows-npm.ps1
+      - run: git diff --exit-code
