@@ -225,6 +225,13 @@ impl Connection {
         Ok((connection, project))
     }
 
+    /// Hand off an already verified daemon session, including its last request
+    /// ID and explicit network selection, without reconnecting or re-registering.
+    pub fn into_daemon_socket(self) -> Option<(UnixStream, u64, Option<String>)> {
+        self.client
+            .map(|client| (client.socket, client.sequence, self.network))
+    }
+
     fn direct_network(&self, network: Option<&str>) -> Result<String> {
         komnet_core::resolve_network(&komnet_core::config(&self.home)?, network)
     }

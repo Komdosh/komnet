@@ -1,15 +1,14 @@
 //! Node-API lifetimes for background daemons, clients and direct backends.
 //! Git and socket work stays off the JavaScript event loop.
+mod socket;
+
 use anyhow::{Context, Result, bail, ensure};
 use komnet_daemon::{
-    self as daemon, Backend, Client, Connection, Framer, Method, Observer, Options, notify,
-    supervisor,
+    self as daemon, Backend, Connection, Framer, Method, Observer, Options, notify, supervisor,
 };
 use napi_derive::napi;
 use serde_json::{Value as V, json};
 use std::{
-    net::Shutdown,
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread::JoinHandle,
@@ -150,15 +149,11 @@ pub async fn daemon_work(name: String, args: String) -> napi::Result<V> {
     .map_err(js_err)
 }
 
-enum Channel {
-    Socket(Client),
-    Backend(Connection),
-}
 #[napi]
 pub struct NativeChannel {
-    state: Arc<Mutex<Option<Channel>>>,
+    backend: Arc<Mutex<Option<Connection>>>,
     mode: String,
-    interrupt: Mutex<Option<UnixStream>>,
+    socket: Option<socket::Socket>,
 }
 #[napi]
 impl NativeChannel {
@@ -168,13 +163,12 @@ impl NativeChannel {
     }
     #[napi]
     pub fn close(&self) {
-        // A pending request owns the client mutex. Interrupt its socket read
-        // before waiting for that mutex, so close also releases the peer.
-        if let Some(socket) = self.interrupt.lock().unwrap().take() {
-            let _ = socket.shutdown(Shutdown::Both);
+        if let Some(socket) = &self.socket {
+            socket.close();
+            return;
         }
         // Do not block the event loop on an outstanding request.
-        let state = self.state.clone();
+        let state = self.backend.clone();
         if let Ok(mut guard) = state.try_lock() {
             guard.take();
             return;
@@ -185,11 +179,18 @@ impl NativeChannel {
     }
     #[napi]
     pub async fn networks(&self) -> napi::Result<V> {
-        let state = self.state.clone();
+        if let Some(socket) = &self.socket {
+            return Ok(result(
+                socket
+                    .request(Method::Networks, json!({}), None, 120000)
+                    .await,
+            ));
+        }
+        let state = self.backend.clone();
         tokio::task::spawn_blocking(move || {
             let mut state = state.lock().unwrap();
             result(match state.as_mut() {
-                Some(Channel::Backend(c)) => c.networks(),
+                Some(c) => c.networks(),
                 _ => Err(anyhow::anyhow!("backend is closed")),
             })
         })
@@ -204,30 +205,30 @@ impl NativeChannel {
         network: Option<String>,
         timeout: Option<u32>,
     ) -> napi::Result<V> {
-        let state = self.state.clone();
+        let Some(op) = Method::parse(&method) else {
+            return Ok(result(Err(daemon::RemoteError {
+                code: "UNKNOWN_METHOD".into(),
+                message: format!("unknown method {method}"),
+            }
+            .into())));
+        };
+        let p = serde_json::from_str(&params).map_err(js_err)?;
+        if let Some(socket) = &self.socket {
+            return Ok(result(
+                socket
+                    .request(op, p, network, timeout.unwrap_or(120000))
+                    .await,
+            ));
+        }
+        let state = self.backend.clone();
         tokio::task::spawn_blocking(move || {
-            let run = || -> Result<V> {
-                let Some(op) = Method::parse(&method) else {
-                    return Err(daemon::RemoteError {
-                        code: "UNKNOWN_METHOD".into(),
-                        message: format!("unknown method {method}"),
-                    }
-                    .into());
-                };
-                let mut state = state.lock().unwrap();
-                let p = serde_json::from_str(&params)?;
-                let network = network.as_deref();
-                match state.as_mut().context("daemon client is closed")? {
-                    Channel::Socket(c) => c.request_with_timeout(
-                        op,
-                        p,
-                        network,
-                        Duration::from_millis(timeout.unwrap_or(120000).max(1) as u64),
-                    ),
-                    Channel::Backend(c) => c.call(op, p, network),
-                }
-            };
-            result(run())
+            let mut state = state.lock().unwrap();
+            result(
+                state
+                    .as_mut()
+                    .context("backend is closed")
+                    .and_then(|c| c.call(op, p, network.as_deref())),
+            )
         })
         .await
         .map_err(js_err)
@@ -243,13 +244,10 @@ pub async fn connect_daemon(path: String, timeout: u32) -> napi::Result<NativeCh
     .await
     .map_err(js_err)?
     .map_err(js_err)?;
-    let stream = conn.into_std().map_err(js_err)?;
-    let interrupt = stream.try_clone().map_err(js_err)?;
-    let socket = Client::from_socket(stream).map_err(js_err)?;
     Ok(NativeChannel {
-        state: Arc::new(Mutex::new(Some(Channel::Socket(socket)))),
+        backend: Arc::default(),
         mode: "daemon".into(),
-        interrupt: Mutex::new(Some(interrupt)),
+        socket: Some(socket::Socket::new(conn, 0, None)),
     })
 }
 
@@ -267,10 +265,24 @@ pub async fn native_backend(options: String) -> napi::Result<NativeChannel> {
             opts.get("environment").cloned(),
         )?;
         let mode = conn.mode().to_owned();
+        if mode == "direct" {
+            return Ok(NativeChannel {
+                backend: Arc::new(Mutex::new(Some(conn))),
+                mode,
+                socket: None,
+            });
+        }
+        let (stream, sequence, network) = conn
+            .into_daemon_socket()
+            .context("missing daemon connection")?;
+        stream.set_read_timeout(None)?;
+        stream.set_write_timeout(None)?;
+        stream.set_nonblocking(true)?;
+        let stream = tokio::net::UnixStream::from_std(stream)?;
         Ok(NativeChannel {
-            state: Arc::new(Mutex::new(Some(Channel::Backend(conn)))),
+            backend: Arc::default(),
             mode,
-            interrupt: Mutex::default(),
+            socket: Some(socket::Socket::new(stream, sequence, network)),
         })
     })
     .await

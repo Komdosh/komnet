@@ -601,6 +601,9 @@ fn peer_and_shutdown_cancel_inbox_waits() {
     let mut check = d.client();
     for close_peer in [true, false] {
         let socket = UnixStream::connect(t.home("bob/daemon.sock")).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
         let mut io = BufReader::new(socket);
         writeln!(io.get_mut(), "{}", json!({"id":1,"method":"sessionOpen"})).unwrap();
         let mut line = String::new();
@@ -608,6 +611,12 @@ fn peer_and_shutdown_cancel_inbox_waits() {
         assert_eq!(parse(&line)["result"]["sessions"], 1);
         writeln!(io.get_mut(),"{}",json!({"id":2,"method":"waitInbox","params":{"query":{"timeoutMs":60000,"pollMs":60000}}})).unwrap();
         sleep(Duration::from_millis(300));
+        writeln!(io.get_mut(), "{}", json!({"id":3,"method":"ping"})).unwrap();
+        line.clear();
+        io.read_line(&mut line).unwrap();
+        let response = parse(&line);
+        assert_eq!(response["id"], 3);
+        assert_eq!(response["result"]["pong"], true);
         assert_eq!(sessions(&mut check, "team"), 1);
         if close_peer {
             drop(io);

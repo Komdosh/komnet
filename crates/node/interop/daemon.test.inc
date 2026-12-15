@@ -51,9 +51,27 @@ try {
   const waiting = await d.DaemonClient.connect(path);
   const [peer] = await connection;
   try {
+    const sent = [];
+    const input = new d.LineFramer();
+    peer.setEncoding('utf8');
+    peer.on('data', chunk => {
+      for (const line of input.push(chunk)) {
+        sent.push(JSON.parse(line));
+        if (sent.length === 3) {
+          // A late reply cannot satisfy a later caller on this socket.
+          peer.write(d.encode({id:sent[1].id,ok:true,result:'late'}));
+          peer.write(d.encode({id:sent[2].id,ok:true,result:'current'}));
+        }
+      }
+    });
     const received = once(peer,'data',{signal:AbortSignal.timeout(5000)});
     const pending = assert.rejects(waiting.request('ping',{},undefined,5000),/client closed/);
     await received;
+    const expired = assert.rejects(waiting.request('status',{},undefined,200),/within 200ms/);
+    assert.equal(await Promise.race([expired,sleep(1500,'timeout',{ref:false})]),undefined);
+    assert.equal(await waiting.request('status',{},undefined,1500),'current');
+    assert.deepEqual(sent.map(r=>r.method),['ping','status','status']);
+    assert.equal(new Set(sent.map(r=>r.id)).size,3);
     const disconnected = once(peer,'end');
     waiting.close();
     waiting.close();
@@ -81,6 +99,12 @@ try {
     assert.equal(await client.identity(),'test');
     await client.openSession(undefined,'team');
     assert.equal(daemon.sessionLive,true);
+    const wait = client.request('waitInbox',{query:{timeoutMs:2000}},'team',5000);
+    await sleep(100);
+    assert.equal((await client.request('ping',{},undefined,1000)).pong,true);
+    assert.equal(await Promise.race([wait,sleep(0,'pending')]),'pending');
+    assert.equal((await wait).timedOut,true);
+    assert.equal(daemon.sessionLive,true);
     assert.equal(daemon.agentNearby,true);
     await assert.rejects(client.request('unknownMethod'),e=>e instanceof d.DaemonRequestError && e.code==='UNKNOWN_METHOD');
     const be = await d.openBackend({layout});
@@ -103,7 +127,7 @@ try {
     process.chdir(host);
     for (const forceDirect of [true,false]) {
       assert.equal(await run(['network','use','team']),0);
-      const pinned = await d.openBackend({layout,forceDirect,projectPath:bound});
+      const pinned = await d.openBackend({layout,forceDirect,projectPath:bound,session:!forceDirect});
       const dynamic = await d.openBackend({layout,forceDirect,projectPath:unbound});
       try {
         assert.equal(dynamic.mode,forceDirect ? 'direct' : 'daemon');
@@ -115,6 +139,20 @@ try {
         assert.equal((await dynamic.networks())[0].id,'other');
         assert.equal((await pinned.call('status')).networkId,'team');
         assert.equal((await pinned.networks())[0].id,'team');
+        if (!forceDirect) {
+          assert.equal(daemon.sessionLive,true);
+          const waiting = assert.rejects(pinned.call('waitInbox',{query:{timeoutMs:10000}}),/closed/);
+          await sleep(100);
+          const reads = Promise.all([pinned.call('status'),pinned.networks(),pinned.call('status',{},'other')]);
+          const [current, networks, override] = await Promise.race([reads,sleep(4000,[],{ref:false})]);
+          assert.equal(current?.networkId,'team');
+          assert.equal(networks[0].id,'team');
+          assert.equal(override.networkId,'other');
+          await pinned.close();
+          assert.equal(await Promise.race([waiting,sleep(2000,'timeout',{ref:false})]),undefined);
+          for (let i=0; i<150 && daemon.sessionLive; i++) await sleep(20);
+          assert.equal(daemon.sessionLive,false);
+        }
         assert.equal(await run(['network','use','team']),0);
         assert.equal((await dynamic.networks())[0].id,'team');
         assert.equal(resolveNetwork(await loadConfig(layout.configPath)).id,'team');

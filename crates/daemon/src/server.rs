@@ -542,32 +542,28 @@ impl Daemon {
         Ok(value)
     }
 
-    fn process(
-        self: &Arc<Self>,
-        connection: u64,
-        line: &str,
-        peer: &watch::Receiver<()>,
-    ) -> (V, bool) {
+    fn parse_request(line: &str) -> Result<Request, V> {
         let Ok(v) = serde_json::from_str::<V>(line) else {
-            return (
-                json!({"id":0,"ok":false,"error":{"message":"malformed JSON"}}),
-                false,
-            );
+            return Err(json!({"id":0,"ok":false,"error":{"message":"malformed JSON"}}));
         };
         let id = v["id"].as_u64().unwrap_or_default();
         let name = text(&v["method"]);
         if Method::parse(name).is_none() {
-            return (
+            return Err(
                 json!({"id":id,"ok":false,"error":{"code":"UNKNOWN_METHOD","message":format!("unknown method {name}")}}),
-                false,
             );
         }
-        let Ok(request) = serde_json::from_value::<Request>(v) else {
-            return (
-                json!({"id":id,"ok":false,"error":{"message":"malformed request"}}),
-                false,
-            );
-        };
+        serde_json::from_value(v)
+            .map_err(|_| json!({"id":id,"ok":false,"error":{"message":"malformed request"}}))
+    }
+
+    fn process(
+        self: &Arc<Self>,
+        connection: u64,
+        request: Request,
+        peer: &watch::Receiver<()>,
+    ) -> (V, bool) {
+        let id = request.id;
         let shutdown = request.method == Method::Shutdown;
         match self.dispatch(connection, request, peer) {
             Ok(result) => (json!({"id":id,"ok":true,"result":result}), shutdown),
@@ -584,7 +580,7 @@ impl Daemon {
 
     async fn connection(self: Arc<Self>, id: u64, socket: UnixStream) -> Result<()> {
         // Keep reading while a long inbox wait is running. EOF drops the
-        // signal sender and cancels that wait. Calls are still served in order.
+        // signal sender and cancels all waits on the connection.
         let (mut reader, mut writer) = socket.into_split();
         let (send, mut requests) = mpsc::channel(2);
         let (connected, peer) = watch::channel(());
@@ -617,24 +613,45 @@ impl Daemon {
             }
         });
         let mut stop = self.stop.subscribe();
-        while !*stop.borrow() {
-            let request = tokio::select! {
+        // Replies carry request IDs and may finish out of order. Bound work per
+        // peer, serialize session changes, and use one writer for complete frames.
+        let mut jobs = JoinSet::new();
+        let mut open = true;
+        while !*stop.borrow() && (open || !jobs.is_empty()) {
+            let (response, shutdown) = tokio::select! {
                 _ = stop.changed() => break,
-                request = requests.recv() => request,
-            };
-            let Some(frame) = request else { break };
-            let line = match frame {
-                Ok(line) => line,
-                Err(e) => {
-                    let response = json!({"id":0,"ok":false,"error":{"message":e.to_string()}});
-                    writer.write_all(&encode(&response)?).await?;
-                    break;
+                Some(completed) = jobs.join_next() => completed?,
+                next = requests.recv(), if open && jobs.len() < 16 => {
+                    let Some(frame) = next else {
+                        open = false;
+                        continue;
+                    };
+                    let line = match frame {
+                        Ok(line) => line,
+                        Err(e) => {
+                            let response = json!({"id":0,"ok":false,"error":{"message":e.to_string()}});
+                            writer.write_all(&encode(&response)?).await?;
+                            break;
+                        }
+                    };
+                    let request = match Self::parse_request(&line) {
+                        Ok(r) => r,
+                        Err(response) => {
+                            writer.write_all(&encode(&response)?).await?;
+                            continue;
+                        }
+                    };
+                    let session = matches!(request.method, Method::SessionOpen | Method::SessionClose);
+                    let this = self.clone();
+                    let peer = peer.clone();
+                    let work = move || this.process(id, request, &peer);
+                    if !session {
+                        jobs.spawn_blocking(work);
+                        continue;
+                    }
+                    tokio::task::spawn_blocking(work).await?
                 }
             };
-            let this = self.clone();
-            let peer = peer.clone();
-            let (response, shutdown) =
-                tokio::task::spawn_blocking(move || this.process(id, &line, &peer)).await?;
             let wrote = writer.write_all(&encode(&response)?).await;
             if shutdown {
                 self.stop.send_replace(true);
