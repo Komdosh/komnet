@@ -21,7 +21,7 @@ checks and the existing TypeScript checks while that tree remains.
 - [ ] **A4** Build the Rust process harness in `tests/compat` with ephemeral Git remotes, two
       homes, isolated Git config, deterministic clocks, pseudo-terminal and a raw MCP client.
       Record baseline CLI, IPC, stdio and disk fixtures. A deliberate changed result must fail.
-- [ ] **A5** Prototype protocol serialization. Cross-sign and verify both directions using
+- [x] **A5** Prototype protocol serialization. Cross-sign and verify both directions using
       throwaway SSH keys. Cover quoted scalars, YAML folding, Unicode, extra keys, empty values,
       timestamps and trailing newlines. Require byte-for-byte canonical form.
 - [ ] **A6** Prototype `crates/node` and `crates/mcp`. Import a synchronous codec, await a
@@ -35,9 +35,9 @@ and MCP risks have passing examples. Stop the switch if any example depends on p
 
 ## B. Open the same networks from Rust
 
-- [ ] **B1** Port protocol IDs, path builders, refs, permissions and errors. Reject invalid
+- [x] **B1** Port protocol IDs, path builders, refs, permissions and errors. Reject invalid
       identifiers before filesystem access. Check monotonic ULIDs, ordering and unsupported versions.
-- [ ] **B2** Complete message parsing, creation and serialization with all optional and
+- [x] **B2** Complete message parsing, creation and serialization with all optional and
       extension fields. Validate legacy files and malformed input. Test deep and orphan replies.
 - [ ] **B3** Port core layout, atomic saves, config and network selection. Reopen default and
       provisioned homes. Test explicit home, agent, project binding and network precedence.

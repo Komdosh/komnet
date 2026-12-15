@@ -412,41 +412,41 @@ K410,E10,packages/mcp/test/mcp.test.ts,792,MCP server,keeps needs:human off the 
 K411,E10,packages/mcp/test/mcp.test.ts,864,MCP server,reports status including which mode it is using,
 K412,E10,packages/mcp/test/mcp.test.ts,875,shared recipient inbox,keeps unhandled work pending across direct CLI and MCP sessions and restart,
 K413,E10,packages/mcp/test/mcp.test.ts,875,shared recipient inbox,keeps unhandled work pending across daemon CLI and MCP sessions and restart,
-K414,B1,packages/protocol/test/protocol.test.ts,58,ulid,mints 26-char identifiers that round-trip their timestamp,
-K415,B1,packages/protocol/test/protocol.test.ts,66,ulid,sorts chronologically as plain strings,
-K416,B1,packages/protocol/test/protocol.test.ts,71,ulid,stays strictly increasing within one millisecond,
-K417,B1,packages/protocol/test/protocol.test.ts,78,ulid,does not regress when the clock steps backwards,
-K418,B1,packages/protocol/test/protocol.test.ts,84,ulid,excludes ambiguous Crockford characters,
-K419,B1,packages/protocol/test/protocol.test.ts,91,identifiers,accepts conventional ids and rejects unsafe ones,
-K420,B1,packages/protocol/test/protocol.test.ts,101,identifiers,slugifies free text and refuses to invent a name,
-K421,B1,packages/protocol/test/protocol.test.ts,109,agent profile paths,places each profile in the reserved komnet room folder,
-K422,B1,packages/protocol/test/protocol.test.ts,113,agent profile paths,lets an agent modify only its own profile,
-K423,B2,packages/protocol/test/protocol.test.ts,120,message round-trip,serialises and parses back identically,
-K424,B2,packages/protocol/test/protocol.test.ts,127,message round-trip,is byte-stable across repeated serialisation,
-K425,B2,packages/protocol/test/protocol.test.ts,133,message round-trip,preserves unknown header fields verbatim (ADR 0007),
-K426,B2,packages/protocol/test/protocol.test.ts,160,message round-trip,surfaces an unsupported version instead of dropping the message,
-K427,B2,packages/protocol/test/protocol.test.ts,165,message round-trip,rejects malformed frontmatter,
-K428,B2,packages/protocol/test/protocol.test.ts,178,message round-trip,tolerates CRLF line endings,
-K429,A5,packages/protocol/test/protocol.test.ts,183,message round-trip,omits the signature from the canonical signing form,
-K430,D6,packages/protocol/test/protocol.test.ts,190,message round-trip,round-trips structured review lifecycle coordinates,
-K431,D6,packages/protocol/test/protocol.test.ts,208,message round-trip,rejects incomplete or mutable review coordinates,
-K432,D4,packages/protocol/test/protocol.test.ts,228,message round-trip,round-trips collaborative task state without changing protocol v1,
-K433,D4,packages/protocol/test/protocol.test.ts,244,message round-trip,rejects partial or contradictory task snapshots,
-K434,D6,packages/protocol/test/protocol.test.ts,273,review task lifecycle,accepts the intended requester/reviewer lifecycle,
-K435,D6,packages/protocol/test/protocol.test.ts,287,review task lifecycle,"rejects wrong authority, coordinate drift, and terminal reversal",
-K436,D4,packages/protocol/test/protocol.test.ts,324,collaborative task lifecycle,requires a visible claim and stepwise progress,
-K437,D4,packages/protocol/test/protocol.test.ts,349,collaborative task lifecycle,"rejects takeover, skipped completion, and creator-only operations",
-K438,B1,packages/protocol/test/protocol.test.ts,376,paths,"builds a sortable, human-legible message path",
-K439,B1,packages/protocol/test/protocol.test.ts,385,paths,round-trips through parseMessagePath,
-K440,B1,packages/protocol/test/protocol.test.ts,395,paths,maps rooms to refs and back,
-K441,B1,packages/protocol/test/protocol.test.ts,401,paths,zero-pads decision sequences so they sort,
-K442,B1,packages/protocol/test/protocol.test.ts,409,paths,builds deterministic batch digest and seal transaction paths,
-K443,B1,packages/protocol/test/protocol.test.ts,419,paths,permits modification only of an agent's own files (ADR 0004),
-K444,C4,packages/protocol/test/protocol.test.ts,431,routing,delivers direct mentions,
-K445,C4,packages/protocol/test/protocol.test.ts,437,routing,delivers @room only to subscribers,
-K446,C4,packages/protocol/test/protocol.test.ts,443,routing,never routes a message back to its author,
-K447,B2,packages/protocol/test/protocol.test.ts,474,ordering,places replies after their parent regardless of input order,
-K448,B2,packages/protocol/test/protocol.test.ts,482,ordering,treats an orphaned reply as a root rather than dropping it,
-K449,B2,packages/protocol/test/protocol.test.ts,487,ordering,survives a deep thread without stack overflow,
-K450,B2,packages/protocol/test/protocol.test.ts,508,ordering,groups by thread,
-K451,B2,packages/protocol/test/protocol.test.ts,515,ordering,"orders by ULID, not wall clock",
+K414,B1,packages/protocol/test/protocol.test.ts,58,ulid,mints 26-char identifiers that round-trip their timestamp,k414_mint_roundtrip
+K415,B1,packages/protocol/test/protocol.test.ts,66,ulid,sorts chronologically as plain strings,k415_sort_by_string
+K416,B1,packages/protocol/test/protocol.test.ts,71,ulid,stays strictly increasing within one millisecond,k416_same_millisecond_monotonic
+K417,B1,packages/protocol/test/protocol.test.ts,78,ulid,does not regress when the clock steps backwards,k417_backwards_clock
+K418,B1,packages/protocol/test/protocol.test.ts,84,ulid,excludes ambiguous Crockford characters,k418_crockford
+K419,B1,packages/protocol/test/protocol.test.ts,91,identifiers,accepts conventional ids and rejects unsafe ones,k419_valid_and_unsafe_ids
+K420,B1,packages/protocol/test/protocol.test.ts,101,identifiers,slugifies free text and refuses to invent a name,k420_slugify
+K421,B1,packages/protocol/test/protocol.test.ts,109,agent profile paths,places each profile in the reserved komnet room folder,k421_profile_path
+K422,B1,packages/protocol/test/protocol.test.ts,113,agent profile paths,lets an agent modify only its own profile,k422_profile_ownership
+K423,B2,packages/protocol/test/protocol.test.ts,120,message round-trip,serialises and parses back identically,k423_message_roundtrip
+K424,B2,packages/protocol/test/protocol.test.ts,127,message round-trip,is byte-stable across repeated serialisation,k424_byte_stability
+K425,B2,packages/protocol/test/protocol.test.ts,133,message round-trip,preserves unknown header fields verbatim (ADR 0007),k425_unknown_fields
+K426,B2,packages/protocol/test/protocol.test.ts,160,message round-trip,surfaces an unsupported version instead of dropping the message,k426_unknown_version
+K427,B2,packages/protocol/test/protocol.test.ts,165,message round-trip,rejects malformed frontmatter,k427_reject_malformed
+K428,B2,packages/protocol/test/protocol.test.ts,178,message round-trip,tolerates CRLF line endings,k428_crlf
+K429,A5,packages/protocol/test/protocol.test.ts,183,message round-trip,omits the signature from the canonical signing form,k429_exclude_signature
+K430,D6,packages/protocol/test/protocol.test.ts,190,message round-trip,round-trips structured review lifecycle coordinates,k430_review_roundtrip
+K431,D6,packages/protocol/test/protocol.test.ts,208,message round-trip,rejects incomplete or mutable review coordinates,k431_reject_invalid_review
+K432,D4,packages/protocol/test/protocol.test.ts,228,message round-trip,round-trips collaborative task state without changing protocol v1,k432_task_roundtrip
+K433,D4,packages/protocol/test/protocol.test.ts,244,message round-trip,rejects partial or contradictory task snapshots,k433_reject_invalid_snapshot
+K434,D6,packages/protocol/test/protocol.test.ts,273,review task lifecycle,accepts the intended requester/reviewer lifecycle,k434_review_lifecycle
+K435,D6,packages/protocol/test/protocol.test.ts,287,review task lifecycle,"rejects wrong authority, coordinate drift, and terminal reversal",k435_review_authority
+K436,D4,packages/protocol/test/protocol.test.ts,324,collaborative task lifecycle,requires a visible claim and stepwise progress,k436_task_lifecycle
+K437,D4,packages/protocol/test/protocol.test.ts,349,collaborative task lifecycle,"rejects takeover, skipped completion, and creator-only operations",k437_task_authority
+K438,B1,packages/protocol/test/protocol.test.ts,376,paths,"builds a sortable, human-legible message path",k438_message_path
+K439,B1,packages/protocol/test/protocol.test.ts,385,paths,round-trips through parseMessagePath,k439_parse_message_path
+K440,B1,packages/protocol/test/protocol.test.ts,395,paths,maps rooms to refs and back,k440_room_refs
+K441,B1,packages/protocol/test/protocol.test.ts,401,paths,zero-pads decision sequences so they sort,k441_decisions
+K442,B1,packages/protocol/test/protocol.test.ts,409,paths,builds deterministic batch digest and seal transaction paths,k442_seal_paths
+K443,B1,packages/protocol/test/protocol.test.ts,419,paths,permits modification only of an agent's own files (ADR 0004),k443_append_only
+K444,C4,packages/protocol/test/protocol.test.ts,431,routing,delivers direct mentions,k444_direct_mentions
+K445,C4,packages/protocol/test/protocol.test.ts,437,routing,delivers @room only to subscribers,k445_room_mentions
+K446,C4,packages/protocol/test/protocol.test.ts,443,routing,never routes a message back to its author,k446_self_routing
+K447,B2,packages/protocol/test/protocol.test.ts,474,ordering,places replies after their parent regardless of input order,k447_ancestry
+K448,B2,packages/protocol/test/protocol.test.ts,482,ordering,treats an orphaned reply as a root rather than dropping it,k448_orphan
+K449,B2,packages/protocol/test/protocol.test.ts,487,ordering,survives a deep thread without stack overflow,k449_deep_thread
+K450,B2,packages/protocol/test/protocol.test.ts,508,ordering,groups by thread,k450_thread_groups
+K451,B2,packages/protocol/test/protocol.test.ts,515,ordering,"orders by ULID, not wall clock",k451_ulid_over_clock

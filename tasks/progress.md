@@ -32,3 +32,13 @@ the reviewer must also check that the assertions exercise the old behavior.
 Native workspace, wire codec, core, client surfaces, package bindings and release tooling.
 Use [the checklist](todo.md) for open gates. External CI, mixed-version verification,
 independent review, cutover, publication and rollback evidence are pending.
+
+## Wire and release checks
+
+The locked protocol, xtask and compatibility tests passed together. K083–K106 and
+K414–K451 have 62 verified Rust selectors. Seven [signed fixtures](../tests/compat/protocol/README.md)
+verified both directions at the codec boundary using OpenSSH. The old async verifier
+waited for stdin on Node 26.15, so end-to-end old-client signature verification is
+still an open gate. The isolated version test exercised manual minor, automatic patch,
+docs-only no-op, breaking stop and recovery from version drift. It does not establish
+the GitHub workflow or registry behavior.

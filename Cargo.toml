@@ -1,0 +1,32 @@
+[workspace]
+members = ["crates/protocol", "tests/compat"]
+default-members = ["crates/protocol"]
+resolver = "3"
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.93.1"
+license = "MIT"
+repository = "https://github.com/Komdosh/komnet"
+
+[workspace.dependencies]
+anyhow = "1"
+chrono = "0.4"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+rand = "0.9"
+tokio = { version = "1", features = ["full"] }
+tempfile = "3"
+libc = "0.2"
+sha2 = "0.10"
+komnet-protocol = { path = "crates/protocol" }
+komnet-core = { path = "crates/core" }
+komnet-daemon = { path = "crates/daemon" }
+komnet-mcp = { path = "crates/mcp" }
+komnet-cli = { path = "crates/cli" }
+
+[profile.release]
+strip = "symbols"
