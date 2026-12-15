@@ -2,11 +2,11 @@
 
 ## Reference and recovery
 
-Work on `codex/rust-migration` from `9777e30471413235f4e1c09dad0b36772ddedaf8`.
-Keep the legacy release path on main until all checkpoints pass. All compatibility
+The migration started on `codex/rust-migration` from
+`9777e30471413235f4e1c09dad0b36772ddedaf8`. All compatibility
 tests must use disposable homes with isolated Git settings and local transports.
 
-On 2026-12-15, the latest GitHub release and all five npm packages were 2.0.0.
+At baseline on 2026-12-15, the latest GitHub release and all five npm packages were 2.0.0.
 [Reference metadata](../tests/compat/reference.json) pins both revisions and the
 checksums of the four downloaded archives, checksum file, installer and five npm
 tarballs. All checksums matched. The arm64 macOS binary reported 2.0.0 on a PATH
@@ -262,3 +262,41 @@ The macOS checks observed launchd deregistration. Linux checked the systemd user
 The six npm targets passed their Node 24 and 26 consumers. The eleven downloaded
 tarballs matched SHA-512. Candidate jobs had read-only permissions. GitHub reported
 no branch rules or required reviews on main. No repository controls were changed.
+
+## G6 and merge
+
+A fresh clone of `571f67d1dfa6de279517a1bfb7d45a8b9c924287` rehearsed the hold
+and manual 2.1.0 bump with an empty build target and a disposable home. The
+Node-free run passed 526 tests. The full workspace passed 528. Both verified
+451 unique selectors for 451 cases. All five package consumers passed on Node
+24.24.0 and 26.15.0. All four old and new client combinations passed CLI, MCP,
+socket, terminal, concurrent push and seal recovery checks. The stopped-process
+upgrade and downgrade preserved pending and completed IDs, local approvals,
+unsent changes, identities and the interrupted seal.
+
+Only checklist and evidence changes followed before [PR 35](https://github.com/Komdosh/komnet/pull/35).
+The [final PR run](https://github.com/Komdosh/komnet/actions/runs/49516205205)
+passed all 15 jobs on `8659a343cc7ab5b155247057acd5f7074158516c` after retrying an
+unallocated macOS runner. Main at `0e0a46b4b70f91e3adae9649f19c1ad3e817ea4b`
+had the identical tree. [Main CI](https://github.com/Komdosh/komnet/actions/runs/49522632314)
+passed all 15 jobs. [Auto Release](https://github.com/Komdosh/komnet/actions/runs/49522632322)
+explicitly held the first Rust version. The push created no tag or publication.
+
+The [first manual dry run](https://github.com/Komdosh/komnet/actions/runs/49522753455)
+produced candidate `afc12aba59b212f4de48d4c87ffe5ac8ee5fb92a`, tree
+`0c4a9f4aaabed8588c8e597efb293dbc72b55115`, with exactly the eleven rehearsed
+edits and identical release notes. The packed libraries from this run also passed
+local Apple Silicon tests on Node 24 and 26 against the module built from its bundle.
+
+The first hosted dry run was rejected. An unallocated macOS runner was retried
+and then exposed an intermittent failure in `mismatched_daemon_identity_and_stale_version`.
+On macOS, setting a receive timeout after a peer sent its last bytes and closed
+returned OS error 22, masking the response. A socket-pair regression failed
+deterministically with the old read. Waiting for readiness and draining the queued
+bytes with a nonblocking receive passed the same test. The existing deadline still
+applies across fragments and interrupted reads. The client never resends the request.
+The failed run created no release or tag. Use a new dry run from the corrected main.
+
+The fix passed 29 daemon unit tests, 24 CLI daemon tests and all six version
+integration tests on arm64 macOS. The original CLI failure also passed in a
+separate focused run. Independent review found no blocking issue.

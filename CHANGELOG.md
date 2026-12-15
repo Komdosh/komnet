@@ -25,6 +25,8 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ### Fixed
 
+- A daemon that closes immediately after replying now leaves its final response
+  readable on macOS, including restart guidance from an older daemon.
 - A temporary Git read failure now leaves the affected sync pending. Retrying
   reports messages from every room in that sync exactly once. A malformed message
   still appears in the unreadable list.

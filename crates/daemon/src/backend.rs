@@ -3,7 +3,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    io::{Read, Write},
+    io::Write,
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -51,6 +51,37 @@ fn read_before(
         }
     }
     Ok(None)
+}
+
+// Darwin can reject SO_RCVTIMEO after the peer closes even when a final
+// reply is still queued. Wait for data or hangup without changing the socket.
+fn read_chunk(socket: &UnixStream, bytes: &mut [u8], left: Duration) -> std::io::Result<usize> {
+    use std::{io, os::fd::AsRawFd};
+
+    let mut fd = libc::pollfd {
+        fd: socket.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let ms = left.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as i32;
+    // SAFETY: fd is one writable pollfd and the borrowed socket keeps it open.
+    match unsafe { libc::poll(&mut fd, 1, ms) } {
+        -1 => return Err(io::Error::last_os_error()),
+        0 => return Err(io::ErrorKind::TimedOut.into()),
+        _ => {}
+    }
+    // Drain queued bytes even on POLLHUP. A spurious wakeup must not block
+    // past the deadline or change the blocking mode for the next request.
+    // SAFETY: bytes is writable for its entire length and socket is live.
+    let count = unsafe {
+        libc::recv(
+            fd.fd,
+            bytes.as_mut_ptr().cast(),
+            bytes.len(),
+            libc::MSG_DONTWAIT,
+        )
+    };
+    usize::try_from(count).map_err(|_| io::Error::last_os_error())
 }
 
 pub struct Client {
@@ -104,11 +135,9 @@ impl Client {
         })?)?;
         let mut bytes = [0; 8192];
         loop {
-            let count = read_before(deadline, |left| {
-                self.socket.set_read_timeout(Some(left))?;
-                self.socket.read(&mut bytes)
-            })?
-            .with_context(|| {
+            let received =
+                read_before(deadline, |left| read_chunk(&self.socket, &mut bytes, left))?;
+            let count = received.with_context(|| {
                 format!(
                     "daemon did not answer '{}' within {}ms",
                     method.as_str(),
@@ -358,6 +387,28 @@ mod tests {
         assert!(e.to_string().contains("closed"));
         assert_eq!(client.sequence, 1);
         t.join().unwrap();
+    }
+
+    #[test]
+    fn buffered_reply_survives_immediate_peer_close() {
+        let (socket, mut peer) = UnixStream::pair().unwrap();
+        let reply = b"{\"id\":1,\"ok\":false,\"error\":{\"code\":\"UNKNOWN_METHOD\"}}\n";
+        peer.write_all(reply).unwrap();
+        drop(peer);
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut received = Vec::new();
+        let mut chunk = [0; 7];
+        loop {
+            let count = read_before(deadline, |left| read_chunk(&socket, &mut chunk, left))
+                .unwrap()
+                .expect("queued reply or EOF before deadline");
+            if count == 0 {
+                break;
+            }
+            received.extend_from_slice(&chunk[..count]);
+        }
+        assert_eq!(received, reply);
     }
 
     #[test]
