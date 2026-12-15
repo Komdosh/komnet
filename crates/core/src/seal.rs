@@ -1,0 +1,481 @@
+//! Compaction is a two-ref transaction. The room fixes the source set first.
+//! Only a durable merge on main permits the holder to prune the room.
+use super::*;
+use chrono::DateTime;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+mod digest;
+mod git_steps;
+
+fn message_id(m: &V) -> &str {
+    s(&m["header"]["id"])
+}
+fn chronology(a: &V, b: &V) -> std::cmp::Ordering {
+    millis(s(&a["header"]["ts"]))
+        .cmp(&millis(s(&b["header"]["ts"])))
+        .then(message_id(a).cmp(message_id(b)))
+}
+
+pub(crate) fn unresolved_messages(messages: &[V]) -> Vec<V> {
+    let mut reviews = BTreeSet::new();
+    let mut tasks = BTreeSet::new();
+    let mut current = BTreeSet::new();
+    for row in work::reduce_review_tasks(messages) {
+        reviews.insert(s(&row["review"]["id"]).to_owned());
+        if !wire::is_terminal_review_task_state(s(&row["review"]["state"])) {
+            current.insert(s(&row["currentMessageId"]).to_owned());
+        }
+    }
+    for row in work::reduce_tasks(messages, Utc::now().timestamp_millis()) {
+        tasks.insert(s(&row["task"]["id"]).to_owned());
+        if !wire::is_terminal_task_state(s(&row["task"]["state"])) {
+            current.insert(s(&row["currentMessageId"]).to_owned());
+        }
+    }
+    let answered: BTreeSet<_> = messages
+        .iter()
+        .filter(|m| m["header"]["kind"] == "answer")
+        .filter_map(|m| m["header"]["inReplyTo"].as_str())
+        .collect();
+    let mut unresolved: Vec<_> = messages
+        .iter()
+        .filter(|m| {
+            let h = &m["header"];
+            current.contains(message_id(m))
+                || (h["needs"] != "none"
+                    && !answered.contains(message_id(m))
+                    && !reviews.contains(s(&h["review"]["id"]))
+                    && !tasks.contains(s(&h["task"]["id"])))
+        })
+        .cloned()
+        .collect();
+    unresolved.sort_by(chronology);
+    unresolved
+}
+
+fn transaction_id(room: &str, ids: &[String]) -> String {
+    let mut hash = Sha256::new();
+    hash.update(room);
+    hash.update([0]);
+    hash.update(ids.join("\0"));
+    format!("{:x}", hash.finalize())[..16].to_owned()
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+struct Batch {
+    period: String,
+    message_ids: Vec<String>,
+}
+
+fn batches(messages: &[V]) -> Result<Vec<Batch>> {
+    let mut groups = BTreeMap::<String, Vec<String>>::new();
+    for m in messages {
+        let date = s(&m["header"]["ts"]).parse::<DateTime<Utc>>()?;
+        groups
+            .entry(date.format("%Y-%m").to_string())
+            .or_default()
+            .push(message_id(m).to_owned());
+    }
+    Ok(groups
+        .into_iter()
+        .map(|(period, message_ids)| Batch {
+            period,
+            message_ids,
+        })
+        .collect())
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+struct Transaction {
+    v: u8,
+    id: String,
+    created_at: String,
+    source_head: String,
+    message_ids: Vec<String>,
+    open_question_ids: Vec<String>,
+    decision_ids: Vec<String>,
+    batches: Vec<Batch>,
+}
+
+impl Transaction {
+    fn new(room: &str, head: String, messages: &[V], open: &[V]) -> Result<Self> {
+        let message_ids: Vec<_> = messages.iter().map(|m| message_id(m).to_owned()).collect();
+        Ok(Self {
+            v: 1,
+            id: transaction_id(room, &message_ids),
+            created_at: now(),
+            source_head: head,
+            message_ids,
+            open_question_ids: open.iter().map(|m| message_id(m).to_owned()).collect(),
+            decision_ids: messages
+                .iter()
+                .filter(|m| m["header"]["kind"] == "decision")
+                .map(|m| message_id(m).to_owned())
+                .collect(),
+            batches: batches(messages)?,
+        })
+    }
+
+    fn from_disk(room: &str, tree: &Path) -> Result<Option<Self>> {
+        let path = transport::checked_path(tree, &wire::seal_transaction_path(room)?)?;
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        let tx: Self =
+            serde_json::from_slice(&fs::read(path)?).context("malformed seal transaction")?;
+        ensure!(
+            tx.v == 1
+                && millis(&tx.created_at).is_some()
+                && matches!(tx.source_head.len(), 40 | 64)
+                && tx
+                    .source_head
+                    .bytes()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                && !tx.message_ids.is_empty()
+                && tx.message_ids.iter().all(|id| wire::is_ulid(id))
+                && tx.batches.iter().all(|b| !b.message_ids.is_empty())
+                && tx
+                    .batches
+                    .iter()
+                    .flat_map(|b| &b.message_ids)
+                    .eq(tx.message_ids.iter())
+                && tx.message_ids.iter().collect::<BTreeSet<_>>().len() == tx.message_ids.len()
+                && tx.id == transaction_id(room, &tx.message_ids),
+            "inconsistent seal transaction in {room}"
+        );
+        tx.paths(room)?;
+        Ok(Some(tx))
+    }
+
+    fn paths(&self, room: &str) -> Result<Vec<String>> {
+        self.batches
+            .iter()
+            .map(|b| wire::digest_path(room, &b.period, Some(&self.id)))
+            .collect()
+    }
+}
+
+struct Plan {
+    reason: String,
+    preserved: usize,
+    kept: usize,
+    messages: Vec<V>,
+    open: Vec<V>,
+    pending: Option<Transaction>,
+}
+
+impl Plan {
+    fn due(&self) -> bool {
+        self.pending.is_some() || !self.messages.is_empty()
+    }
+    fn check(&self, room: &str) -> V {
+        json!({"roomId":room,"shouldSeal":self.due(),"reason":self.reason,"toSeal":self.messages,"keeping":self.kept,"preserved":self.preserved})
+    }
+    fn skip(&self, room: &str, reason: &str) -> V {
+        json!({"roomId":room,"sealed":0,"kept":self.kept,"digest":null,"digests":[],"decisionsPromoted":0,"skipped":reason})
+    }
+}
+
+struct Room<'a> {
+    net: &'a Network,
+    id: &'a str,
+    branch: String,
+    remote: String,
+    tree: PathBuf,
+    policy: V,
+    lock_path: String,
+    transaction_path: String,
+}
+
+impl<'a> Room<'a> {
+    fn open(net: &'a Network, id: &'a str) -> Result<Self> {
+        let branch = wire::room_ref(id)?;
+        Ok(Self {
+            net,
+            id,
+            remote: format!("refs/remotes/origin/{branch}"),
+            branch,
+            tree: net.room(id)?,
+            policy: net.room_config(id)?["retention"].clone(),
+            lock_path: wire::seal_lock_path(id)?,
+            transaction_path: wire::seal_transaction_path(id)?,
+        })
+    }
+
+    fn decide(&self) -> Result<Plan> {
+        if !self.tree.try_exists()? {
+            return Ok(Plan {
+                reason: "room not materialised here".into(),
+                preserved: 0,
+                kept: 0,
+                messages: vec![],
+                open: vec![],
+                pending: None,
+            });
+        }
+        let mut live = self.net.live(self.id)?;
+        live.sort_by(chronology);
+        let all: BTreeMap<_, _> = live.iter().map(|m| (message_id(m), m)).collect();
+        ensure!(
+            all.len() == live.len(),
+            "duplicate message id in room {}",
+            self.id
+        );
+        if let Some(tx) = Transaction::from_disk(self.id, &self.tree)? {
+            let select = |ids: &[String]| -> Vec<V> {
+                ids.iter()
+                    .filter_map(|id| all.get(id.as_str()).copied().cloned())
+                    .collect()
+            };
+            let messages = select(&tx.message_ids);
+            ensure!(
+                messages.is_empty() || messages.len() == tx.message_ids.len(),
+                "seal transaction {} is only partially pruned; refusing ambiguous recovery",
+                tx.id
+            );
+            if !messages.is_empty() {
+                ensure!(
+                    batches(&messages)? == tx.batches,
+                    "seal batch period mismatch"
+                );
+            }
+            let open = select(&tx.open_question_ids);
+            return Ok(Plan {
+                reason: format!("resume pending seal transaction {}", tx.id),
+                preserved: open.len(),
+                kept: live.len() - messages.len(),
+                messages,
+                open,
+                pending: Some(tx),
+            });
+        }
+        let open = unresolved_messages(&live);
+        let mut protected = BTreeSet::new();
+        for message in &open {
+            let mut cursor = Some(message);
+            while let Some(m) = cursor {
+                if !protected.insert(message_id(m)) {
+                    break;
+                }
+                cursor = m["header"]["inReplyTo"]
+                    .as_str()
+                    .and_then(|id| all.get(id).copied());
+            }
+        }
+        let days = self.policy["windowDays"].as_i64().unwrap_or(30);
+        let limit = self.policy["windowMessages"].as_u64().unwrap_or(500) as usize;
+        let cutoff = Utc::now()
+            .timestamp_millis()
+            .saturating_sub(days.saturating_mul(86400000));
+        let aged = live
+            .iter()
+            .take_while(|m| millis(s(&m["header"]["ts"])).is_some_and(|ts| ts < cutoff))
+            .count();
+        let candidates = aged.max(live.len().saturating_sub(limit));
+        let messages: Vec<_> = live[..candidates]
+            .iter()
+            .filter(|m| !protected.contains(message_id(m)))
+            .cloned()
+            .collect();
+        let preserved = candidates - messages.len();
+        let count = messages.len();
+        let kept = live.len() - count;
+        let reason = if count == 0 {
+            let detail = if preserved == 0 {
+                String::new()
+            } else {
+                format!(
+                    "; {preserved} unresolved item(s) carried forward beyond the nominal window"
+                )
+            };
+            format!("nothing safe outside the window ({kept} message(s) held{detail})")
+        } else {
+            let trigger = if aged > 0 {
+                format!("{count} message(s) older than {days}d")
+            } else {
+                format!("{count} message(s) over the {limit}-message window")
+            };
+            if preserved == 0 {
+                trigger
+            } else {
+                format!("{trigger}; preserving {preserved} unresolved item(s)")
+            }
+        };
+        Ok(Plan {
+            reason,
+            preserved,
+            kept,
+            messages,
+            open,
+            pending: None,
+        })
+    }
+
+    fn check_due(&self) -> Result<Option<V>> {
+        let clock = Utc::now().timestamp_millis();
+        let meta = |name: &str| -> Result<Option<i64>> {
+            Ok(self
+                .net
+                .state
+                .val(&format!("{name}:{}", self.id))?
+                .as_deref()
+                .and_then(millis))
+        };
+        if meta("sealRetryAt")?.is_some_and(|ts| ts > clock) {
+            return Ok(None);
+        }
+        let hours = self.policy["sealMinIntervalHours"].as_i64().unwrap_or(24);
+        if meta("lastSealAt")?.is_some_and(|ts| clock - ts < hours.saturating_mul(3600000))
+            && (!self.tree.exists() || Transaction::from_disk(self.id, &self.tree)?.is_none())
+        {
+            return Ok(None);
+        }
+        let plan = self.decide()?;
+        Ok(plan.due().then(|| plan.check(self.id)))
+    }
+
+    fn compact(&self) -> Result<V> {
+        let first = {
+            let _lock = self.net.lock()?;
+            self.decide()?
+        };
+        if !first.due() {
+            return Ok(first.skip(self.id, &first.reason));
+        }
+        let Some(lease) = self.acquire()? else {
+            return Ok(first.skip(self.id, "another node holds the seal lock"));
+        };
+        let result = self.execute(&lease);
+        let clear = result
+            .as_ref()
+            .is_ok_and(|r| r["sealed"].as_u64().is_some_and(|n| n > 0));
+        if let Err(e) = self.release(&lease, clear) {
+            eprintln!("[{}] could not release seal lock: {e}", self.id);
+        }
+        result
+    }
+
+    fn execute(&self, lease: &Lease) -> Result<V> {
+        let (plan, tx) = {
+            let _guard = self.net.lock()?;
+            self.require_lease(lease)?;
+            let mut plan = self.decide()?;
+            if !plan.due() {
+                return Ok(plan.skip(self.id, &plan.reason));
+            }
+            let tx = if let Some(tx) = plan.pending.take() {
+                tx
+            } else {
+                let head = git(&self.tree, &["rev-parse", "HEAD"])?;
+                let tx = Transaction::new(self.id, head, &plan.messages, &plan.open)?;
+                self.publish_plan(&tx)?;
+                tx
+            };
+            (plan, tx)
+        };
+        let paths = tx.paths(self.id)?;
+        let (kept, promoted) = if plan.messages.is_empty() {
+            fetch(&self.net.store(), "main")?;
+            self.verify_record(&tx)?;
+            (plan.kept, tx.decision_ids.len())
+        } else {
+            self.renew(lease)?;
+            let promoted = self.publish_record(&tx, &plan, lease)?;
+            self.renew(lease)?;
+            let kept = self.prune(&tx, &plan, lease)?;
+            (kept, promoted)
+        };
+        Ok(
+            json!({"roomId":self.id,"sealed":tx.message_ids.len(),"kept":kept,"digest":paths.first(),
+            "digests":paths,"decisionsPromoted":promoted}),
+        )
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Lease {
+    v: u8,
+    holder: String,
+    #[serde(default)]
+    token: Option<String>,
+    acquired_at: String,
+    expires_at: String,
+}
+
+fn after(ms: i64) -> String {
+    (Utc::now() + chrono::Duration::milliseconds(ms)).to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+impl Network {
+    pub(crate) fn seal_failure(&self, room: &str) -> Result<V> {
+        let val = |name: &str| -> Result<String> {
+            Ok(self
+                .state
+                .val(&format!("{name}:{room}"))?
+                .unwrap_or_default())
+        };
+        let failures = val("sealFailures")?.parse::<u64>().unwrap_or_default();
+        if failures == 0 {
+            return Ok(V::Null);
+        }
+        Ok(
+            json!({"roomId":room,"failures":failures,"since":val("sealFailingSince")?,
+            "retryAt":val("sealRetryAt")?,"reason":val("sealError")?}),
+        )
+    }
+
+    fn record_seal_failure(&self, room: &str, error: &anyhow::Error) -> Result<()> {
+        let last = self.seal_failure(room)?;
+        let failures = last["failures"].as_u64().unwrap_or(0).saturating_add(1);
+        let delay = (60000_i64 << (failures - 1).min(6)).min(3600000);
+        self.state
+            .set(&format!("sealFailures:{room}"), &failures.to_string())?;
+        self.state
+            .set(&format!("sealRetryAt:{room}"), &after(delay))?;
+        self.state
+            .set(&format!("sealError:{room}"), &concise(&error.to_string()))?;
+        if s(&last["since"]).is_empty() {
+            self.state
+                .set(&format!("sealFailingSince:{room}"), &now())?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn seal(&self, method: &str, p: &V) -> Result<V> {
+        if method == "roomsNeedingSeal" {
+            let _guard = self.lock()?;
+            let mut due = vec![];
+            for id in self.subscriptions() {
+                if let Some(row) = Room::open(self, &id)?.check_due()? {
+                    due.push(row);
+                }
+            }
+            return Ok(V::Array(due));
+        }
+        let id = s(&p["room"]);
+        let room = Room::open(self, id)?;
+        if method == "sealCheck" {
+            let _guard = self.lock()?;
+            return Ok(room.decide()?.check(id));
+        }
+        let outcome = room.compact().inspect_err(|error| {
+            let _ = self.record_seal_failure(id, error);
+        })?;
+        for key in [
+            "sealFailures",
+            "sealRetryAt",
+            "sealError",
+            "sealFailingSince",
+        ] {
+            self.state.set(&format!("{key}:{id}"), "")?;
+        }
+        if outcome["sealed"].as_u64().is_some_and(|n| n > 0) {
+            let _guard = self.lock()?;
+            let head = git(&room.tree, &["rev-parse", "HEAD"])?;
+            self.state.head(id, &head)?;
+            self.state.set(&format!("lastSealAt:{id}"), &now())?;
+        }
+        Ok(outcome)
+    }
+}

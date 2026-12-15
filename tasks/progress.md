@@ -42,3 +42,23 @@ waited for stdin on Node 26.15, so end-to-end old-client signature verification 
 still an open gate. The isolated version test exercised manual minor, automatic patch,
 docs-only no-op, breaking stop and recovery from version drift. It does not establish
 the GitHub workflow or registry behavior.
+
+## Native direct mode
+
+A fresh export of the protocol and core passed formatting, strict Clippy and locked
+workspace tests. The partial ledger verified 278 cases including 240 new core selectors.
+Tests used isolated homes, OS processes and real temporary Git remotes. Coverage includes
+signed and unsigned transports, concurrent writers, remote failure, exact completion,
+approvals, collaborative work and interrupted seal recovery. Tests also cover pre-boot
+PID reuse with a controlled boot time and with a real timestamp predating system boot.
+
+The first black-box run redirected only the executable in a temporary reference build.
+113 of 114 original CLI and MCP checks passed. The one failed fixture simulated a reboot
+by monkey-patching Node uptime. Native processes query the OS directly. Keep that legacy
+test intact through cutover and exercise the native case with pre-boot lock timestamps.
+
+Mixed-client comparison exposed two differences. Read and write the shared machine marker
+as a v1 envelope. Verify the original signed bytes before trimming the final whitespace in
+the inbox as the reference Git reader does. Send and live reads preserve the file newline.
+Approval records and configuration remain outside the transport. Keep the candidate isolated
+from main until the full release gates are green.

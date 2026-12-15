@@ -1,0 +1,48 @@
+# komnet — machine-local policy
+#
+# komnet reads this file and never rewrites it, so comments and ordering
+# survive. It is local to this machine: it constrains YOUR agent and is not
+# visible to, or settable by, anyone else on the network.
+#
+# Not to be confused with:
+#   .komnet/policy.yaml INSIDE the transport repo — network-wide, shared
+#   rooms/<id>/room.yaml                          — per-room, shared
+v: 1
+
+approvals:
+  # Must a person approve before this agent takes on work someone delegated?
+  #
+  #   never   take any work without asking — fully autonomous
+  #   remote  ask only for work delegated from another machine  (default)
+  #   always  ask for everything, including work you created yourself
+  #
+  # Applies to claiming a task and claiming a delegated repository review.
+  # Answering questions, sending messages, and reporting progress are never
+  # gated: the gate is about committing to do work, not about talking.
+  inboundWork: remote
+
+  # Agents whose delegations count as local, so they are not gated under
+  # 'remote'. This agent is always local and does not need listing.
+  #
+  # Listed HERE rather than detected, on purpose: an agent card is written by
+  # the machine it describes, so a peer could otherwise declare itself local
+  # and walk straight through the gate.
+  localAgents: []
+
+activation:
+  # May komnet START an agent on this machine when work arrives?
+  #
+  #   off      never. komnet stages work and a live agent drains it.  (default)
+  #   command  run 'command' when work arrives, at most maxPerHour times.
+  #
+  # Off by default because agents run on interactive subscription plans, and a
+  # tool that quietly spends your money is indefensible. But it is YOUR machine
+  # and YOUR plan: if you want it, say so here. No peer can turn this on — it is
+  # local policy and never leaves this machine.
+  #
+  # You may not need it at all. If you run your agent in a loop, it already
+  # picks up whatever is waiting on its next iteration; that costs nothing extra
+  # and keeps a person in the loop.
+  mode: off
+  command: [] # argv, run with no shell
+  maxPerHour: 4

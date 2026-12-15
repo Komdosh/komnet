@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/protocol", "tests/compat"]
+members = ["crates/protocol", "crates/core", "tests/compat"]
 default-members = ["crates/protocol"]
 resolver = "3"
 

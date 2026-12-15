@@ -41,7 +41,7 @@ and MCP risks have passing examples. Stop the switch if any example depends on p
       extension fields. Validate legacy files and malformed input. Test deep and orphan replies.
 - [ ] **B3** Port core layout, atomic saves, config and network selection. Reopen default and
       provisioned homes. Test explicit home, agent, project binding and network precedence.
-- [ ] **B4** Port the Git runner. Test PATH fallback and override, timeouts, graceful then
+- [x] **B4** Port the Git runner. Test PATH fallback and override, timeouts, graceful then
       forced termination, author settings, concise errors and failure classification.
 - [ ] **B5** Port file locking and Git hygiene. Exercise contention across old and new processes,
       fresh and stale locks, pre-boot PID reuse, failed commits and staged debris isolation.
@@ -64,7 +64,7 @@ other, switch projects and reopen each other's metadata. Only owned files change
 - [ ] **C1** Implement the SQLite cache and direct backend. Test schema 3 with WAL, concurrent
       readers, metadata and local completion state. Rebuild an incompatible test cache and
       check documented re-delivery without losing approvals or unpushed work.
-- [ ] **C2** Port scanner, manifest and authenticity checks. Test blocking and sanitized failures,
+- [x] **C2** Port scanner, manifest and authenticity checks. Test blocking and sanitized failures,
       the explicit recorded override, none/git/signed modes, missing signing key, mismatched
       author and delivery with a warning on verification failure.
 - [ ] **C3** Wire send, ask and decide through core and the real CLI. Check body and reference
@@ -90,7 +90,7 @@ other, switch projects and reopen each other's metadata. Only owned files change
       Discover mentions outside subscriptions without changing membership.
 - [ ] **C10** Port live reads, search, history and decisions. Compare thread order, scope,
       `--since`, limits, supersession, sealed sources and refusal in unfollowed rooms.
-- [ ] **C11** Port handshake and bounded waits. Verify targeted greeting, acknowledgement,
+- [x] **C11** Port handshake and bounded waits. Verify targeted greeting, acknowledgement,
       invalid acknowledgement rejection, matching thread and health-aware timeout.
 - [ ] **C12** Port watch and status across networks. Check metadata-only streams, backlog
       versus arrivals, once, filters, deduplication, quiet versus degraded timeouts, session
@@ -102,22 +102,22 @@ Compare the Git log, exact inbox rows, published receipts and CLI status codes.
 
 ## D. Coordinate work and compact history
 
-- [ ] **D1** Implement policy search, policy initialization, approvals and revocation.
+- [x] **D1** Implement policy search, policy initialization, approvals and revocation.
       Test never/remote/always, explicit local peers, missing or invalid policy and isolated
       per-network grants. Preserve comments and verify approvals stay local.
 - [ ] **D2** Port resource claim events and reduction. Check TTL bounds, renewal, competing
       holders, contender visibility, expiry, release and exit 5.
-- [ ] **D3** Port task creation, offers and claims. Cover free, agent and machine targets,
+- [x] **D3** Port task creation, offers and claims. Cover free, agent and machine targets,
       policy refusal followed by approval, simultaneous claims, losing evidence and convergence.
-- [ ] **D4** Implement all task actions, guarded authority, retargeting, refinement, release,
+- [x] **D4** Implement all task actions, guarded authority, retargeting, refinement, release,
       blocked/stuck human escalation, completion, cancellation and reopening. Test invalid
       event retention, stale health and the active-thread reply-budget exemption.
-- [ ] **D5** Port task detail, agenda, resume and attention. Check ordered evidence, selected
+- [x] **D5** Port task detail, agenda, resume and attention. Check ordered evidence, selected
       unclaimed work, ownership, cross-room counts, brief ordering and body-free interruption reasons.
-- [ ] **D6** Port review requests and updates. Validate canonical repositories, immutable
+- [x] **D6** Port review requests and updates. Validate canonical repositories, immutable
       revisions, relative scope, references, deadlines, approval, role transitions, discussion
       limits and terminal states. Verify no product repository access.
-- [ ] **D7** Port seal eligibility, chronological boundaries and protected sets.
+- [x] **D7** Port seal eligibility, chronological boundaries and protected sets.
       Check age, count, interval, unresolved needs, active task/review chains, decisions,
       monthly batches and repeatable dry checks.
 - [ ] **D8** Port the version 2 remote lease and version 1 transaction. Race acquisition, expire
