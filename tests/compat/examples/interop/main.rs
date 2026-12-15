@@ -350,6 +350,11 @@ fn main() -> Result<()> {
         recovery::resume(left, right)?;
         println!("{name} interrupted seal recovery passed");
     }
+    if filter.as_deref().is_none_or(|f| f == "signed") {
+        selected += 1;
+        legacy_signed_delivery(&old, &candidate)?;
+        println!("Rust verified a signed message from the published client");
+    }
     if filter.as_deref().is_none_or(|f| f == "locks") {
         selected += 1;
         let Pair { a, b, _root } = Pair::new(&old, &candidate)?;
@@ -384,5 +389,87 @@ fn main() -> Result<()> {
         }
     }
     ensure!(selected > 0, "unknown matrix row");
+    Ok(())
+}
+
+fn legacy_signed_delivery(old: &Path, candidate: &Path) -> Result<()> {
+    let Pair { a, b, _root } = Pair::new(old, candidate)?;
+    let net = a.dir().join("net");
+    a.git(&net, &["pull", "--ff-only", "origin", "main"])?;
+    let key = a.home.join("fixture-key");
+    invoke(
+        process(&a.root, Path::new("ssh-keygen"))
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "fixture", "-f"])
+            .arg(&key),
+        0,
+    )?;
+    a.git(
+        &net,
+        &[
+            "config",
+            "user.signingkey",
+            key.to_str().context("missing key file")?,
+        ],
+    )?;
+    let manifest = net.join(".komnet/net.yaml");
+    fs::write(
+        &manifest,
+        fs::read_to_string(&manifest)?.replace("authenticity: git", "authenticity: signed"),
+    )?;
+    let public = fs::read_to_string(key.with_extension("pub"))?;
+    fs::write(
+        net.join(".komnet/allowed_signers"),
+        format!("alice {public}"),
+    )?;
+    a.git(
+        &net,
+        &["add", "--", ".komnet/net.yaml", ".komnet/allowed_signers"],
+    )?;
+    a.git(&net, &["commit", "-m", "fixture: require signatures"])?;
+    a.git(&net, &["push", "origin", "main"])?;
+    let sent = a.json(&[
+        "send",
+        "safety",
+        "Signed fixture\n\nTwo lines 🔎\n",
+        "--mention",
+        "bob",
+    ])?;
+    b.sync()?;
+    let inbox = b.json(&["inbox"])?;
+    let item = &inbox["items"][0];
+    ensure!(
+        item["id"] == sent["id"] && sent["id"].is_string(),
+        "missing signed delivery"
+    );
+    let raw = a.show("room/safety", field(item, "path")?)?;
+    ensure!(
+        raw.contains("BEGIN SSH SIGNATURE"),
+        "old client did not sign the message"
+    );
+
+    // A changed trust file must cause an authenticity warning. Without this
+    // negative control, a receiver stuck in Git mode could also pass.
+    a.git(&net, &["pull", "--ff-only", "origin", "main"])?;
+    fs::write(
+        net.join(".komnet/allowed_signers"),
+        format!("different {public}"),
+    )?;
+    a.git(
+        &net,
+        &[
+            "commit",
+            "-m",
+            "fixture: remove signer",
+            "--",
+            ".komnet/allowed_signers",
+        ],
+    )?;
+    a.git(&net, &["push", "origin", "main"])?;
+    let next = a.json(&["send", "safety", "Untrusted signer", "--mention", "bob"])?;
+    let report = b.json(&["sync"])?;
+    ensure!(
+        report["unverified"][0]["id"] == next["id"] && next["id"].is_string(),
+        "signature failure not detected: {report}"
+    );
     Ok(())
 }
