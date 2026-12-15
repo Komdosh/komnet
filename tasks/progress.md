@@ -196,3 +196,27 @@ sync delivers zero new items. An explicit project path now takes precedence over
 the host directory. The four direct/daemon and bound/unbound combinations passed with
 a real MCP child. A delayed request split within a UTF-8 character previously ended
 the embedded server with EAGAIN. It now completes and the process exits cleanly at EOF.
+
+## Production candidate
+
+The [service upgrade run](https://github.com/Komdosh/komnet/actions/runs/49507264672)
+passed all four reference suites, all four Rust ledgers, all six npm targets and
+Linux service replacement. Both macOS CPUs ran three distinct service processes
+(2.0.0, Rust, Rust replacement). Both runners checked the launchd label while
+unregistration was still pending after the socket disappeared. The candidate now
+requires unit removal, socket removal, process exit, supervisor deregistration and
+a second successful uninstall. Recheck those conditions in the Rust-only matrix.
+
+A combined socket test now holds a wait open during a second request. The npm
+client and daemon backend correlate concurrent replies by ID, retire expired
+requests, cancel outstanding waits on close and retain the selected network.
+Tests passed on packed Node 24 and 26 with normal release settings. A separate
+19-wait disconnect saturated every handler and the reader queue and left a stale
+session. The regression failed after 30 seconds before the repair, then passed.
+Independent review cleared all reported findings through `7c40801`.
+
+The license gate checks complete reviewed expressions, including the CC0-1.0
+manifest and license of notify 8.2.2. Negative controls rejected missing, unknown
+and combined unreviewed licenses. A local rehearsal at `9e4651c` confirmed the
+push hold, all eleven manual release edits and the bundle. Keep main on hold
+until the hosted Rust candidate and the main-branch dry run have passed.
