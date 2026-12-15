@@ -37,9 +37,10 @@ All public publishing remains pending.
 
 The locked protocol, xtask and compatibility tests passed together. K083–K106 and
 K414–K451 have 62 verified Rust selectors. Seven [signed fixtures](../tests/compat/protocol/README.md)
-verified both directions at the codec boundary using OpenSSH. The old async verifier
-waited for stdin on Node 26.15, so end-to-end old-client signature verification is
-still an open gate. The isolated version test exercised manual minor, automatic patch,
+verified both directions at the codec boundary using OpenSSH. The old async verifier waits for stdin on Node 26.15. The
+reference parser and OpenSSH verify the reverse direction without modifying old code.
+A separate process check uses the unmodified published sender and Rust receiver,
+then removes the signer and requires an explicit verification warning. The isolated version test exercised manual minor, automatic patch,
 docs-only no-op, breaking stop and recovery from version drift. It does not establish
 the GitHub workflow or registry behavior.
 
@@ -112,3 +113,28 @@ Checks on the npm boundary caught missing delegation to caller-provided Git runn
 and loss of JavaScript regular expression options. Verify the packed callbacks on
 Node 24 and 26 with isolated homes. Preserve Git command rollback tests, caller
 overrides and safe handling of text in both the scanner and send path.
+
+## Second comparison and candidate checks
+
+The [second hosted run](https://github.com/Komdosh/komnet/actions/runs/49501193234)
+passed every legacy matrix cell. Both Linux hosts reproduced an interrupted IPC read.
+A deterministic reader also failed before the fix. The client now retries reads until
+the same deadline without repeating the write. All 26 daemon cases passed locally.
+A clean macOS build exposed malformed Mach-O symbol tables on a release proc macro
+with Apple linker 27200. Explicitly disable stripping for libraries and limit it to the CLI.
+The pinned ShellCheck download avoids building Haskell dependencies on macOS Intel.
+
+The live lock test starts two writers from different versions against one disposable
+home, holds the first inside Git and checks both commit order and the remote history.
+It passed in both directions. The signed delivery and changed-signer controls passed.
+The native add-on now preserves custom runner, merge, compare-and-swap, fetch and
+room policy callbacks. The original fault-injection tests exercise the supplied methods.
+All nine targeted recovery tests passed, including lost acknowledgments and interleaving.
+
+An isolated Rust-only checkout rejected push-triggered release before the first Rust tag.
+A simulated dispatch created a 2.1.0 bundle with the changed lockfile and passed version
+checks. The release sandbox exercised atomic refs, negative controls, unpublished draft
+recovery, interruption after seven npm writes, conflict rejection, MCP readback and
+the next automatic patch. Independent review identified and verified repairs for
+draft visibility, predecessor checks, preflight integrity and pre-draft tag recovery.
+Hosted checks, cutover and publication remain pending.

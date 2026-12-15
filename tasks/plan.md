@@ -1,6 +1,6 @@
 # Komnet migration to Rust
 
-**Proposed migration, 2026-12-15.** Ship one native `komnet` executable covering the CLI, daemon,
+**Migration plan, 2026-12-15.** Ship one native `komnet` executable covering the CLI, daemon,
 MCP server and gateway helpers. Existing teams keep their Git repositories, local homes, editor
 configurations, package names and workflows. A clean checkout must build, test and package the
 native product without Node or TypeScript. Remove TypeScript from the release tree **before** the
@@ -8,7 +8,7 @@ first stable Rust tag.
 
 Start with [the execution checklist](todo.md). Use the [compatibility inventory](parity.md) to
 scope each change, [the 451 baseline cases](cases.csv) to record its tests and the
-[release runbook](release.md) to rehearse and publish. All implementation work is pending.
+[release runbook](release.md) to rehearse and publish. See [progress](progress.md) for verified revisions and open gates.
 
 ## What we are replacing
 

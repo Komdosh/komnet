@@ -27,7 +27,7 @@ checks and the existing TypeScript checks while that tree remains.
 - [ ] **A6** Prototype `crates/node` and `crates/mcp`. Import a synchronous codec, await a
       callback-driven call and connect a client to the SDK-compatible server. Smoke-test a
       packed native module on Node 24/26. Check platform package naming and publishing access.
-- [ ] **A7** Add read-only Cargo and parity jobs alongside the existing CI matrix. Prove a
+- [x] **A7** Add read-only Cargo and parity jobs alongside the existing CI matrix. Prove a
       failed legacy check, failed Rust check and missing platform each block the candidate.
 
 **Checkpoint A.** A reference run is reproducible and the signed-message, native-package
@@ -43,7 +43,7 @@ and MCP risks have passing examples. Stop the switch if any example depends on p
       provisioned homes. Test explicit home, agent, project binding and network precedence.
 - [x] **B4** Port the Git runner. Test PATH fallback and override, timeouts, graceful then
       forced termination, author settings, concise errors and failure classification.
-- [ ] **B5** Port file locking and Git hygiene. Exercise contention across old and new processes,
+- [x] **B5** Port file locking and Git hygiene. Exercise contention across old and new processes,
       fresh and stale locks, pre-boot PID reuse, failed commits and staged debris isolation.
 - [x] **B6** Implement `init` and repository operations. Initialize empty and adopt populated
       transports, test local bare and non-bare remotes, reopen the shared object store and
@@ -197,10 +197,10 @@ each module and installer work once the CLI can self-launch.
       archive builds. Inspect dependencies. Run the installed binary with no Node on PATH.
 - [x] **F2** Port version decision, apply, verification and notes. Run K083–K106 against the
       new implementation, with synthetic tagged histories, malformed inputs and drift at every site.
-- [ ] **F3** Complete Node-API exports one package at a time in dependency order. Compare
+- [x] **F3** Complete Node-API exports one package at a time in dependency order. Compare
       runtime and generated declaration consumers against all five baseline `index` files.
       Include in-process CLI, daemon and SDK use, type errors and callback lifetimes.
-- [ ] **F4** Stage platform packages and npm manifests. Install in a disposable registry.
+- [x] **F4** Stage platform packages and npm manifests. Install in a disposable registry.
       Verify all three executables, local imports, global install, clean npx invocation,
       correct platform selection and absent optional dependencies.
 - [x] **F5** Replace both installer branches. Test latest and pinned archives, source clone
@@ -238,7 +238,7 @@ metadata from a single SHA. Record the results and measured differences.
       TS configs and vendored or compiled legacy implementation. Scan active paths for stale
       script names, old launchers, pnpm and Node-only native jobs. Permit historical evidence
       and isolated npm compatibility tooling. Test the guard with a planted fixture.
-- [ ] **G5** Update README, CONTRIBUTING, CLAUDE, SECURITY, documentation map, quickstart,
+- [x] **G5** Update README, CONTRIBUTING, CLAUDE, SECURITY, documentation map, quickstart,
       design pages, ADR index, package READMEs and examples. Replace stale commands, verify
       links and supported platforms, preserve historical records and write the upgrade,
       rollback and restart notes under `[Unreleased]`.
