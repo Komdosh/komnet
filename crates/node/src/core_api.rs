@@ -92,14 +92,17 @@ pub async fn invoke_network(name: String, args: String, runner: Runner) -> napi:
     let runtime = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
         let callback =
-            move |cwd: &std::path::Path, args: &[&str], timeout: u64| -> Result<String> {
-                let input = json!({"args":args,"options":{"cwd":cwd,"timeoutMs":timeout}});
+            move |cwd: &std::path::Path, args: &[&str], timeout: u64, operation: &V| -> Result<String> {
+                let input = json!({"args":args,"options":{"cwd":cwd,"timeoutMs":timeout},"operation":operation});
                 let response = runtime
                     .block_on(async { runner.call_async_catch(input.to_string()).await?.await })
                     .map_err(|e| anyhow::anyhow!(e.to_string()))?;
                 let reply: V = serde_json::from_str(&response)?;
                 if let Some(message) = reply["error"].as_str() {
                     bail!("{message}");
+                }
+                if reply["rejected"] == true {
+                    bail!("non-fast-forward: compare and swap lost");
                 }
                 Ok(reply["stdout"]
                     .as_str()

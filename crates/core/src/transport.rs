@@ -236,7 +236,7 @@ fn drain(
 }
 // The public library accepts an asynchronous GitRunner per Network. Each
 // blocking operation owns its callback, including on pooled worker threads.
-pub(crate) type GitCallback = Box<dyn Fn(&Path, &[&str], u64) -> Result<String> + Send>;
+pub(crate) type GitCallback = Box<dyn Fn(&Path, &[&str], u64, &V) -> Result<String> + Send>;
 thread_local! {
     static RUNNER: std::cell::RefCell<Option<GitCallback>> = const { std::cell::RefCell::new(None) };
 }
@@ -256,7 +256,7 @@ pub fn with_git_runner<T>(runner: GitCallback, perform: impl FnOnce() -> T) -> T
     perform()
 }
 
-fn run(cwd: &Path, args: &[&str]) -> Result<String> {
+fn run(cwd: &Path, args: &[&str], operation: &V) -> Result<String> {
     let timeout = if matches!(
         args.first(),
         Some(&"fetch" | &"push" | &"clone" | &"ls-remote")
@@ -268,7 +268,7 @@ fn run(cwd: &Path, args: &[&str]) -> Result<String> {
     if let Some(result) = RUNNER.with_borrow(|runner| {
         runner
             .as_ref()
-            .map(|callback| callback(cwd, args, timeout * 1000))
+            .map(|callback| callback(cwd, args, timeout * 1000, operation))
     }) {
         return result;
     }
@@ -445,13 +445,19 @@ impl GitProcess<'_> {
     }
 }
 pub fn raw(cwd: &Path, args: &[&str]) -> Result<String> {
-    let e = match run(cwd, args) {
+    repo_step(cwd, args, &V::Null)
+}
+
+// Supply the equivalent public Repo method to embedders. The native command
+// remains the single source of the actual worktree, refspec and retry policy.
+pub(crate) fn repo_step(cwd: &Path, args: &[&str], operation: &V) -> Result<String> {
+    let e = match run(cwd, args, operation) {
         Ok(x) => return Ok(x),
         Err(e) => e,
     };
     if let Some(path) = remove_stale_lock(cwd, &e.to_string(), 600_000)? {
         eprintln!("removed stale git lock {}", path.display());
-        return run(cwd, args);
+        return run(cwd, args, operation);
     }
     Err(e)
 }

@@ -1,8 +1,13 @@
-async function invokeNetwork(runner, name, ...args) {
+async function invokeNetwork(target, name, ...args) {
+  const repo = target instanceof Repo ? target : undefined;
+  const runner = repo ? repo.runner : target;
   if (!runner) return invoke(name, ...args);
   return unwrap(await native.invokeNetwork(name, JSON.stringify(args), async request => {
-    const {args, options} = JSON.parse(request);
-    try { return JSON.stringify(await runner.run(args, options)); }
+    const {args, options, operation} = JSON.parse(request);
+    const run = () => runner.run(args, options);
+    try {
+      return JSON.stringify(await (repo && operation ? runRepoStep(repo, operation, run) : run()));
+    }
     catch (error) { return JSON.stringify({error:error.message ?? String(error)}); }
   }));
 }
@@ -27,7 +32,7 @@ export class Network {
     return { root: this.layout.root, config: this.config, identity: this.identity };
   }
   async #request(method, args) {
-    try { return await invokeNetwork(this.repo.runner, 'network.' + method, this.#context(), args); }
+    try { return await invokeNetwork(this.repo, 'network.' + method, this.#context(), args); }
     catch (error) { throw asCoreError(error); }
   }
   get id() { return this.config.id; }

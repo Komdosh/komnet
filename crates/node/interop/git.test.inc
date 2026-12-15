@@ -163,7 +163,7 @@ try {
   const sealerCalls=[];
   const run = runner.run.bind(runner);
   runner.run = async (args,opts) => {
-    sealerCalls.push(args[0]);
+    sealerCalls.push(args);
     return run(args,opts);
   };
   let gates=0;
@@ -177,9 +177,40 @@ try {
   const policy={...DEFAULT_SEAL_POLICY,windowMessages:1};
   equal((await sealer.decide("work",policy)).shouldSeal,true);
   equal(await sealer.hasPendingTransaction("work"),false);
+  const swap = repo.pushCompareAndSwap.bind(repo);
+  repo.pushCompareAndSwap = async () => { throw new Error("lease transport offline"); };
+  await rejects(sealer.seal("work",policy), /lease transport offline/);
+  equal(await repo.aheadCount(room,"origin/room/work"),0);
+  let swaps = 0;
+  repo.pushCompareAndSwap = async (...args) => ++swaps === 1 ? false : swap(...args);
+
+  const merge = repo.merge.bind(repo);
+  repo.merge = async (tree, ref, options) => {
+    if (ref === branch) throw new Error("merge unavailable");
+    return merge(tree, ref, options);
+  };
+  await rejects(sealer.seal("work",policy), /merge unavailable/);
+  ok(swaps>1);
+  equal(await sealer.hasPendingTransaction("work"),true);
+  equal(await repo.head(record),initial);
+  repo.merge = merge;
+
+  const push = repo.pushPreservingMerges.bind(repo);
+  let mainPushed = false;
+  repo.pushPreservingMerges = async (tree, ref) => {
+    // Even when a wrapper omits options, delegation must use the private HEAD.
+    const result = await push(tree, ref);
+    if (ref === "main") mainPushed = true;
+    if (mainPushed && ref === branch) throw new Error("prune acknowledgement lost");
+    return result;
+  };
+  await rejects(sealer.seal("work",policy), /prune acknowledgement lost/);
+  repo.pushPreservingMerges = push;
   equal((await sealer.seal("work",policy)).sealed,1);
+  equal(await sealer.hasPendingTransaction("work"),false);
   ok(gates>1);
-  ok(sealerCalls.includes("push"),"custom runner must reach the exclusive worker");
+  deepEqual(sealerCalls.filter(args=>args[0]==="push" && args.at(-1).endsWith(":main")),
+    [["push","--quiet","origin","HEAD:main"]]);
   equal((await store.readAll()).length,1);
 } finally {
   await rm(root,{recursive:true,force:true});

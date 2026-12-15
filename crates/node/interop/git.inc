@@ -1,5 +1,6 @@
 // Node-only compatibility. The native engine requests JS callbacks explicitly
 // so injected runners and retry hooks keep working across asynchronous calls.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { MalformedMessageError as StoreParseError, UnsupportedVersionError as StoreVersionError } from "@komnet/protocol";
 
 export class GitError extends Error {
@@ -130,9 +131,40 @@ export class RoomStore {
   }
 }
 
+// An override may forward to the original Repo method, omit options or throw
+// after a successful push. Bind delegation to this step's exact command even
+// when other JS callers are concurrently using the same Repo.
+const repoStep = new AsyncLocalStorage();
+async function runRepoStep(repo, {method, args, value}, run) {
+  let pending;
+  let active = true;
+  async function execute(tree, ref) {
+    if (!active || tree !== args[0] || ref !== args[1]) throw new Error("unexpected seal operation");
+    pending ??= Promise.resolve().then(run);
+    try { await pending; }
+    catch (error) {
+      if (method === "pushCompareAndSwap" && error instanceof GitError && error.isNonFastForward) return false;
+      throw error;
+    }
+    return value;
+  }
+  try {
+    const result = await repoStep.run({repo, method, execute}, () => repo[method](...args));
+    if (method === "pushCompareAndSwap" && result === false) return {rejected:true};
+    if (!pending) throw new Error("Repo." + method + " did not perform the seal step");
+    return await pending;
+  } finally {
+    active = false;
+    // Do not race rollback against a delegate that threw without awaiting Git.
+    if (pending) await pending.catch(() => {});
+  }
+}
+
 export class Repo {
   constructor(gitDir, runner = new GitRunner()) {Object.assign(this, {gitDir, runner});}
   async #request(method, args) {
+    const delegated = repoStep.getStore();
+    if (delegated?.repo === this && delegated.method === method) return delegated.execute(...args);
     let step = await invoke("git.repo.start", this.gitDir, method, args);
     while (step.request) {
       const request = step.request;
@@ -205,34 +237,34 @@ export class Repo {
 
 export class Sealer {
   #options;
-  #runner;
+  #repo;
   #log;
   #exclusive;
   constructor({repo, layout, networkId, agentId, remote, log, exclusive}) {
-    this.#runner = repo.runner;
+    this.#repo = repo;
     this.#options = {gitDir:repo.gitDir, home:layout.root, networkId, agentId, remote};
     this.#log = log;
     this.#exclusive = exclusive ?? (log ? step =>
       FileLock.withLock(layout.networkDir(networkId) + "/lock", step, {timeoutMs:600000}) : undefined);
   }
-  decide(...args) {return invokeNetwork(this.#runner, "git.sealer.decide", this.#options, ...args);}
-  hasPendingTransaction(...args) {return invokeNetwork(this.#runner, "git.sealer.hasPendingTransaction", this.#options, ...args);}
+  decide(...args) {return invokeNetwork(this.#repo, "git.sealer.decide", this.#options, ...args);}
+  hasPendingTransaction(...args) {return invokeNetwork(this.#repo, "git.sealer.hasPendingTransaction", this.#options, ...args);}
   async seal(...args) {
-    if (!this.#exclusive) return invokeNetwork(this.#runner, "git.sealer.seal", this.#options, ...args);
-    let event = await invokeNetwork(this.#runner, "git.sealer.begin", this.#options, ...args);
+    if (!this.#exclusive) return invokeNetwork(this.#repo, "git.sealer.seal", this.#options, ...args);
+    let event = await invokeNetwork(this.#repo, "git.sealer.begin", this.#options, ...args);
     const logs = () => {for (const line of event.logs) this.#log?.(line);};
     while (event.job) {
       const job = event.job;
       try {
         logs();
         await this.#exclusive(async () => {
-          event = await invokeNetwork(this.#runner, "git.sealer.resume", job);
+          event = await invokeNetwork(this.#repo, "git.sealer.resume", job);
           logs();
         });
         if (!event.release) throw new Error("Sealer exclusive did not run its step");
-        event = await invokeNetwork(this.#runner, "git.sealer.resume", job);
+        event = await invokeNetwork(this.#repo, "git.sealer.resume", job);
       } catch (error) {
-        await invokeNetwork(this.#runner, "git.sealer.cancel", job);
+        await invokeNetwork(this.#repo, "git.sealer.cancel", job);
         throw error;
       }
     }

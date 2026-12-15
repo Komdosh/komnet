@@ -200,10 +200,26 @@ fn remove_paths(tree: &Path, paths: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn push_once(tree: &Path, branch: &str) -> Result<()> {
-    git(
+fn push_lock(tree: &Path, branch: &str) -> Result<()> {
+    transport::repo_step(
         tree,
         &["push", "--quiet", "origin", &format!("{branch}:{branch}")],
+        &json!({"method":"pushCompareAndSwap","args":[tree, branch, "origin"],"value":true}),
+    )?;
+    Ok(())
+}
+
+fn push_preserving(tree: &Path, branch: &str) -> Result<()> {
+    let refspec = if branch == "main" {
+        "HEAD:main".to_owned()
+    } else {
+        format!("{branch}:{branch}")
+    };
+    transport::repo_step(
+        tree,
+        &["push", "--quiet", "origin", &refspec],
+        &json!({"method":"pushPreservingMerges","args":[tree, branch, {"remote":"origin"}],
+            "value":{"attempts":1,"rebased":false}}),
     )?;
     Ok(())
 }
@@ -221,7 +237,7 @@ fn retry<T>(attempts: u32, mut op: impl FnMut() -> Result<T>) -> Result<T> {
 }
 
 fn merge(record: &Path, revision: &str, subject: &str, controls: &[&str]) -> Result<()> {
-    let result = git(
+    let result = transport::repo_step(
         record,
         &[
             "merge",
@@ -234,6 +250,9 @@ fn merge(record: &Path, revision: &str, subject: &str, controls: &[&str]) -> Res
             subject,
             revision,
         ],
+        &json!({"method":"merge","args":[record, revision, {
+            "allowUnrelatedHistories":true,"message":subject,"deleteConflicts":controls
+        }]}),
     );
     if let Err(e) = result {
         let conflicts = git(record, &["diff", "--name-only", "--diff-filter=U"])?;
@@ -294,7 +313,7 @@ impl Room<'_> {
                 &format!("komnet: {action} seal lock for {}", self.id),
                 false,
             )?;
-            push_once(&self.tree, &self.branch)
+            push_lock(&self.tree, &self.branch)
         })
     }
 
@@ -362,7 +381,7 @@ impl Room<'_> {
                     &self.tree,
                     &format!("komnet: release seal lock for {}", self.id),
                 )?;
-                push_once(&self.tree, &self.branch)
+                push_lock(&self.tree, &self.branch)
             })
         })
     }
@@ -392,7 +411,7 @@ impl Room<'_> {
                 &format!("komnet: plan seal {} for {}", tx.id, self.id),
                 true,
             )?;
-            push_once(&self.tree, &self.branch)
+            push_preserving(&self.tree, &self.branch)
         })
     }
 
@@ -456,7 +475,7 @@ impl Room<'_> {
                     )?;
                 }
                 self.require_lease(lease)?;
-                git(&record, &["push", "--quiet", "origin", "HEAD:main"])?;
+                push_preserving(&record, "main")?;
                 let durable = git(&record, &["rev-parse", "HEAD"])?;
                 git(&live_record, &["merge", "--quiet", "--ff-only", &durable])?;
                 Ok(promoted)
@@ -517,7 +536,7 @@ impl Room<'_> {
                         paths.len()
                     ),
                 )?;
-                push_once(&self.tree, &self.branch)
+                push_preserving(&self.tree, &self.branch)
             })?;
             Ok(self.net.live(self.id)?.len())
         })
