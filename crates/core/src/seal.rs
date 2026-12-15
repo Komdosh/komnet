@@ -196,8 +196,16 @@ struct Room<'a> {
 }
 
 impl<'a> Room<'a> {
-    fn open(net: &'a Network, id: &'a str) -> Result<Self> {
-        let mut room = Self::with_policy(net, id, net.room_config(id)?["retention"].clone())?;
+    fn open(net: &'a Network, id: &'a str, overrides: &V) -> Result<Self> {
+        let policy = match overrides.get(id) {
+            Some(retention) => json!({
+                "windowDays":retention["windowDays"],
+                "windowMessages":retention["windowMessages"],
+                "sealMinIntervalHours":retention["sealMinIntervalHours"],
+            }),
+            None => net.room_config(id)?["retention"].clone(),
+        };
+        let mut room = Self::with_policy(net, id, policy)?;
         room.track_delivery = true;
         Ok(room)
     }
@@ -215,6 +223,11 @@ impl<'a> Room<'a> {
             lock_path: wire::seal_lock_path(id)?,
             transaction_path: wire::seal_transaction_path(id)?,
         })
+    }
+
+    fn fetch(&self, branch: &str) -> Result<()> {
+        let remote = self.net.cfg["networks"][&self.net.id]["remote"].as_str();
+        transport::fetch_for_repo(&self.net.store(), branch, remote)
     }
 
     fn lease_expiry(&self) -> Result<String> {
@@ -337,19 +350,12 @@ impl<'a> Room<'a> {
 
     fn check_due(&self) -> Result<Option<V>> {
         let clock = Utc::now().timestamp_millis();
-        let meta = |name: &str| -> Result<Option<i64>> {
-            Ok(self
-                .net
-                .state
-                .val(&format!("{name}:{}", self.id))?
-                .as_deref()
-                .and_then(millis))
-        };
-        if meta("sealRetryAt")?.is_some_and(|ts| ts > clock) {
-            return Ok(None);
-        }
+        let last = self.net.state.val(&format!("lastSealAt:{}", self.id))?;
         let hours = self.policy["sealMinIntervalHours"].as_i64().unwrap_or(24);
-        if meta("lastSealAt")?.is_some_and(|ts| clock - ts < hours.saturating_mul(3600000))
+        if last
+            .as_deref()
+            .and_then(millis)
+            .is_some_and(|ts| clock - ts < hours.saturating_mul(3600000))
             && (!self.tree.exists() || Transaction::from_disk(self.id, &self.tree)?.is_none())
         {
             return Ok(None);
@@ -438,7 +444,7 @@ impl<'a> Room<'a> {
         };
         let paths = tx.paths(self.id)?;
         let (kept, promoted) = if plan.messages.is_empty() {
-            fetch(&self.net.store(), "main")?;
+            self.fetch("main")?;
             self.verify_record(&tx)?;
             (plan.kept, tx.decision_ids.len())
         } else {
@@ -504,19 +510,41 @@ impl Network {
         Ok(())
     }
 
+    pub(crate) fn seal_candidates(&self) -> Result<Vec<String>> {
+        let clock = Utc::now().timestamp_millis();
+        let mut candidates = Vec::new();
+        for id in self.subscriptions() {
+            let retry = self.state.val(&format!("sealRetryAt:{id}"))?;
+            if retry
+                .as_deref()
+                .and_then(millis)
+                .is_none_or(|ts| ts <= clock)
+            {
+                candidates.push(id);
+            }
+        }
+        Ok(candidates)
+    }
+
     pub(crate) fn seal(&self, method: &str, p: &V) -> Result<V> {
+        self.seal_with_retention(method, p, &V::Null)
+    }
+
+    // Only the in-process library can supply a readRoomConfig override.
+    // The daemon, CLI and MCP always use the local room policy.
+    pub(crate) fn seal_with_retention(&self, method: &str, p: &V, overrides: &V) -> Result<V> {
         if method == "roomsNeedingSeal" {
             let _guard = self.lock()?;
             let mut due = vec![];
-            for id in self.subscriptions() {
-                if let Some(row) = Room::open(self, &id)?.check_due()? {
+            for id in self.seal_candidates()? {
+                if let Some(row) = Room::open(self, &id, overrides)?.check_due()? {
                     due.push(row);
                 }
             }
             return Ok(V::Array(due));
         }
         let id = s(&p["room"]);
-        let room = Room::open(self, id)?;
+        let room = Room::open(self, id, overrides)?;
         if method == "sealCheck" {
             let _guard = self.lock()?;
             return Ok(room.decide()?.check(id));

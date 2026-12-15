@@ -139,7 +139,7 @@ async function runRepoStep(repo, {method, args, value}, run) {
   let pending;
   let active = true;
   async function execute(tree, ref) {
-    if (!active || tree !== args[0] || ref !== args[1]) throw new Error("unexpected seal operation");
+    if (!active || tree !== args[0] || JSON.stringify(ref) !== JSON.stringify(args[1])) throw new Error("unexpected seal operation");
     pending ??= Promise.resolve().then(run);
     try { await pending; }
     catch (error) {

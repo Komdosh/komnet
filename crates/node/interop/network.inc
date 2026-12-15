@@ -32,7 +32,17 @@ export class Network {
     return { root: this.layout.root, config: this.config, identity: this.identity };
   }
   async #request(method, args) {
-    try { return await invokeNetwork(this.repo, 'network.' + method, this.#context(), args); }
+    try {
+      const context = this.#context();
+      if (this.readRoomConfig !== defaultRoomConfig && ['seal','sealDecision','roomsNeedingSeal'].includes(method)) {
+        // Resolve caller code before entering a native step or taking its lock.
+        const rooms = method === 'roomsNeedingSeal' ? await this.#request('sealCandidates', []) : [args[0]];
+        const entries = [];
+        for (const id of rooms) entries.push([id, (await this.readRoomConfig(id))?.retention ?? null]);
+        context.sealRetentions = Object.fromEntries(entries);
+      }
+      return await invokeNetwork(this.repo, 'network.' + method, context, args);
+    }
     catch (error) { throw asCoreError(error); }
   }
   get id() { return this.config.id; }
@@ -75,3 +85,4 @@ export class Network {
     }
   }
 }
+const defaultRoomConfig = Network.prototype.readRoomConfig;

@@ -543,15 +543,18 @@ pub fn commit(tree: &Path, path: &str, data: &str, subject: &str, create: bool) 
     git(tree, &["rev-parse", "HEAD"])
 }
 pub fn fetch(store: &Path, branch: &str) -> Result<()> {
-    git(
+    fetch_for_repo(store, branch, None)
+}
+
+pub(crate) fn fetch_for_repo(store: &Path, branch: &str, remote: Option<&str>) -> Result<()> {
+    let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+    let operation = remote
+        .map(|remote| json!({"method":"fetch","args":[remote,[spec]]}))
+        .unwrap_or_default();
+    repo_step(
         store,
-        &[
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "origin",
-            &format!("+refs/heads/{branch}:refs/remotes/origin/{branch}"),
-        ],
+        &["fetch", "--quiet", "--no-tags", "origin", &spec],
+        &operation,
     )?;
     Ok(())
 }

@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {setTimeout as delay} from "node:timers/promises";
 import {
   FileLock, GitRunner, GitError, GitNotFoundError, PushExhaustedError,
-  Repo, RoomStore, Layout, Sealer, DEFAULT_SEAL_POLICY, findGitLocks, backoffDelay
+  Repo, RoomStore, Layout, Network, defaultIdentity, Sealer, DEFAULT_SEAL_POLICY, findGitLocks, backoffDelay
 } from "@komnet/core";
 import {ulid, createMessage, MalformedMessageError} from "@komnet/protocol";
 
@@ -212,6 +212,42 @@ try {
   deepEqual(sealerCalls.filter(args=>args[0]==="push" && args.at(-1).endsWith(":main")),
     [["push","--quiet","origin","HEAD:main"]]);
   equal((await store.readAll()).length,1);
+
+  const network = Network.open(layout, {id:"team",remote,subscriptions:["work"]}, defaultIdentity({id:"author"}),runner);
+  try {
+    await network.send("work",{body:"new message"});
+    const lock=join(layout.networkDir("team"),"lock");
+    let reads=0;
+    const read=network.readRoomConfig.bind(network);
+    network.readRoomConfig=async id=>{
+      await rejects(access(lock),{code:"ENOENT"});
+      reads++;
+      return {...await read(id),retention:{windowDays:3650,windowMessages:1,sealMinIntervalHours:0}};
+    };
+    equal((await network.sealDecision("work")).shouldSeal,true);
+    equal((await network.roomsNeedingSeal())[0].roomId,"work");
+    const cas=network.repo.pushCompareAndSwap.bind(network.repo);
+    network.repo.pushCompareAndSwap=async ()=>{throw new Error("temporary lease outage");};
+    await rejects(network.seal("work"),/temporary lease outage/);
+    const readsBeforeBackoff=reads;
+    equal((await network.roomsNeedingSeal()).length,0);
+    equal(reads,readsBeforeBackoff);
+    network.repo.pushCompareAndSwap=cas;
+    const fetch=network.repo.fetch.bind(network.repo);
+    let sent=false;
+    network.repo.fetch=async (url,refs)=>{
+      equal(url,remote);
+      await rejects(access(lock),{code:"ENOENT"});
+      if (!sent) {
+        sent=true;
+        await network.send("work",{body:"sent during fetch"});
+      }
+      return fetch(url,[...refs]);
+    };
+    equal((await network.seal("work")).sealed,2);
+    equal(sent,true);
+    equal((await store.readAll())[0].body.trim(),"sent during fetch");
+  } finally { network.close(); }
 } finally {
   await rm(root,{recursive:true,force:true});
 }

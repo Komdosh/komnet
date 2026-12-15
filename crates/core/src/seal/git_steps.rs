@@ -268,7 +268,7 @@ fn merge(record: &Path, revision: &str, subject: &str, controls: &[&str]) -> Res
 
 impl Room<'_> {
     fn refresh_room(&self) -> Result<exclusive::Step<'_>> {
-        fetch(&self.net.store(), &self.branch)?;
+        self.fetch(&self.branch)?;
         let guard = self.step()?;
         clean_tracked(&self.tree, &self.branch)?;
         let count = self.net.repair_seal(self.id)?;
@@ -444,7 +444,7 @@ impl Room<'_> {
     ) -> Result<usize> {
         let live_record = self.net.record();
         retry(5, || {
-            fetch(&self.net.store(), "main")?;
+            self.fetch("main")?;
             let _guard = self.refresh_room()?;
             self.require_lease(lease)?;
             self.require_plan(tx)?;
@@ -513,7 +513,7 @@ impl Room<'_> {
             .collect::<Result<Vec<_>>>()?;
         let paths: Vec<_> = names.iter().map(String::as_str).collect();
         retry(5, || {
-            fetch(&self.net.store(), "main")?;
+            self.fetch("main")?;
             let _guard = self.refresh_room()?;
             self.require_lease(lease)?;
             self.require_plan(tx)?;

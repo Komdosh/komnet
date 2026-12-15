@@ -219,6 +219,7 @@ pub(super) fn invoke(method: &str, context: &V, args: &[V]) -> Result<V> {
                 Ok(V::Null)
             };
         }
+        "sealCandidates" => return Ok(json!(n.seal_candidates()?)),
         "sealDecision" => "sealCheck",
         "inspectTransport" => "doctor",
         "inbox" => return Ok(json!(n.inspect(a, false)?)),
@@ -254,6 +255,14 @@ pub(super) fn invoke(method: &str, context: &V, args: &[V]) -> Result<V> {
         | "roomsNeedingSeal" | "sync" | "machineRoom" => method,
         _ => bail!("unknown network method {method}"),
     };
+    if matches!(op, "sealCheck" | "seal" | "roomsNeedingSeal")
+        && let Some(overrides) = context.get("sealRetentions")
+    {
+        if op != "roomsNeedingSeal" {
+            wire::assert_room_id(room)?;
+        }
+        return n.seal_with_retention(op, &p, overrides);
+    }
     let result = n.call(op, &p)?;
     if matches!(op, "roomCreate" | "roomJoin" | "roomLeave" | "machineRoom") {
         return Ok(json!({"value":result,"subscriptions":n.subscriptions()}));
