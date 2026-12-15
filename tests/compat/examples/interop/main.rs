@@ -350,6 +350,13 @@ fn main() -> Result<()> {
         recovery::resume(left, right)?;
         println!("{name} interrupted seal recovery passed");
     }
+    if filter.as_deref().is_none_or(|f| f == "locks") {
+        selected += 1;
+        let Pair { a, b, _root } = Pair::new(&old, &candidate)?;
+        streams::shared_lock(&a, &candidate)?;
+        streams::shared_lock(&b, &old)?;
+        println!("Old and Rust clients respected each other's live writer locks");
+    }
     if filter.as_deref().is_none_or(|f| f == "budget") {
         selected += 1;
         recovery::budget(&old, &candidate)?;

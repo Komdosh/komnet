@@ -358,3 +358,81 @@ exec git "$@"
         "quietFetches":quiet.matches("fetch").count(),"sealMs":seal_ms}),
     )
 }
+
+/// Hold one writer inside git commit, then start the other implementation
+/// against the very same home. Both must commit once, in that order.
+pub(super) fn shared_lock(owner: &Client, other: &Path) -> Result<()> {
+    let hook = owner.home.join("commit-barrier");
+    executable(
+        &hook,
+        r#"#!/bin/sh
+set -eu
+case " $* " in
+ *" commit "*)
+    printf '%s\n' "$WRITER" >> "$KOMNET_HOME/commits"
+    n=0
+    while [ ! -f "$KOMNET_HOME/release" ]; do
+        n=$((n+1))
+        [ "$n" -lt 1000 ] || exit 1
+        sleep 0.02
+    done ;;
+esac
+exec git "$@"
+"#,
+    )?;
+    let head = owner.remote(&["rev-parse", "room/safety"])?;
+    let send = |client: &Client, name: &str| -> Result<Process> {
+        Ok(Process(
+            client
+                .command()
+                .env("KOMNET_GIT", &hook)
+                .env("WRITER", name)
+                .args(["--direct", "--json", "send", "safety", name])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .spawn()?,
+        ))
+    };
+    let mut first = send(owner, "first")?;
+    let commits = owner.home.join("commits");
+    let start = Instant::now();
+    while !commits.exists() {
+        ensure!(
+            first.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(30),
+            "first writer never committed"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    let lock = owner.dir().join("lock");
+    let holder = fs::read(&lock)?;
+    ensure!(
+        serde_json::from_slice::<V>(&holder)?["pid"] == first.0.id(),
+        "unexpected lock owner"
+    );
+    let mut second = send(&owner.switch(other), "second")?;
+    thread::sleep(Duration::from_millis(900));
+    ensure!(
+        second.0.try_wait()?.is_none()
+            && fs::read(&lock)? == holder
+            && fs::read_to_string(&commits)? == "first\n",
+        "second writer bypassed a live lock"
+    );
+    fs::write(owner.home.join("release"), b"go")?;
+    first.wait()?;
+    second.wait()?;
+    for mut child in [first, second] {
+        let reply: V = serde_json::from_reader(child.0.stdout.take().unwrap())?;
+        ensure!(reply["delivery"] == "pushed", "send was not published");
+    }
+    ensure!(
+        !lock.exists() && fs::read_to_string(commits)? == "first\nsecond\n",
+        "incorrect writer ordering"
+    );
+    let count = owner.remote(&[
+        "rev-list",
+        "--count",
+        &format!("{}..room/safety", head.trim()),
+    ])?;
+    ensure!(count.trim() == "2", "expected two commits, found {count}");
+    Ok(())
+}
