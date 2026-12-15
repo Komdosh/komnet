@@ -32,10 +32,7 @@ jobs:
           shellcheck packaging/*.sh packaging/release/*.sh install.sh
       - name: Validate dependencies and licenses
         run: |
-          cargo metadata --format-version 1 --locked | jq -e '
-            [.packages[] | select(.source!=null) | select(.license == null or
-              (.license|test("MIT|Apache-2.0|BSD-[23]-Clause|ISC|Unicode-3.0|Zlib|Unlicense|0BSD|BSL-1.0")|not)) | .name] |
-              if length==0 then true else error("Review unrecognized licenses " + join(", ")) end'
+          cargo metadata --format-version 1 --locked | jq -e -f packaging/licenses.jq
   candidate:
     name: candidate checks
     if: always()
