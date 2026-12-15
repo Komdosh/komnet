@@ -87,6 +87,7 @@ jobs:
       - name: Exercise the service manager in a disposable runner account
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -eu
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -98,7 +99,10 @@ jobs:
               systemctl --user show-environment >/dev/null
             fi
           fi
-          cargo run --locked -p komnet-cli --example service_lifecycle -- "$PWD/dist-bin/komnet"
+          # The preceding interop suite verified this archive against the pinned digest.
+          mkdir "$RUNNER_TEMP/legacy"
+          tar -xzf "$RUNNER_TEMP/komnet-v2.0.0-$TARGET.tar.gz" -C "$RUNNER_TEMP/legacy" komnet
+          cargo run --locked -p komnet-cli --example service_lifecycle -- "$PWD/dist-bin/komnet" "$RUNNER_TEMP/legacy/komnet"
       - name: Exercise the introspection image with both build contexts
         if: matrix.target == 'linux-x64'
         run: bash packaging/introspection.sh dist-bin/komnet "$(dist-bin/komnet --version)"

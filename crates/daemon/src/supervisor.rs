@@ -89,6 +89,21 @@ pub fn install(uninstall: bool) -> Result<V> {
         &["daemon", "run"],
     )
 }
+fn bootstrap_launchd(replacing: bool, mut start: impl FnMut() -> bool) -> bool {
+    // launchctl can acknowledge bootout before the previous process releases
+    // the label. Retry only the bootstrap, never unload a successful replacement.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if start() {
+            return true;
+        }
+        if !replacing || std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
 pub fn install_program(uninstall: bool, program: &str, args: &[&str]) -> Result<V> {
     let home = user_home()?;
     let kind = kind();
@@ -109,8 +124,11 @@ pub fn install_program(uninstall: bool, program: &str, args: &[&str]) -> Result<
     let started = if kind == "launchd" {
         // SAFETY: getuid needs no arguments and has no failure condition.
         let user = format!("gui/{}", unsafe { libc::getuid() });
-        ok("launchctl", &["bootout", &format!("{user}/{LABEL}")]);
-        !uninstall && ok("launchctl", &["bootstrap", &user, &path.to_string_lossy()])
+        let stopped = ok("launchctl", &["bootout", &format!("{user}/{LABEL}")]);
+        !uninstall
+            && bootstrap_launchd(replacing || stopped, || {
+                ok("launchctl", &["bootstrap", &user, &path.to_string_lossy()])
+            })
     } else if uninstall {
         ok(
             "systemctl",
@@ -168,6 +186,21 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn launchd_retries_a_busy_label_only_on_replacement() {
+        let mut calls = 0;
+        assert!(!bootstrap_launchd(false, || {
+            calls += 1;
+            false
+        }));
+        assert_eq!(calls, 1);
+        assert!(bootstrap_launchd(true, || {
+            calls += 1;
+            calls == 3
+        }));
+        assert_eq!(calls, 3);
+    }
+
     #[test]
     fn k373_launchd() {
         let unit = render("launchd");
