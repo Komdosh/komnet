@@ -1,0 +1,35 @@
+{
+  "revision": "9777e30471413235f4e1c09dad0b36772ddedaf8",
+  "release": "v2.0.0",
+  "commit": "87c5f0e95671cdb8622fa5b098aad588e48aaefa",
+  "git": {
+    "minimum": "2.42",
+    "reference": "2.56.1"
+  },
+  "node": {
+    "minimum": 24,
+    "reference": "26.15.0"
+  },
+  "pnpm": "10.28.1",
+  "native": {
+    "darwin-arm64": "macOS 13.5",
+    "darwin-x64": "macOS 13.5",
+    "linux-x64": "glibc 2.28",
+    "linux-arm64": "glibc 2.28"
+  },
+  "sha256": {
+    "SHA256SUMS": "7943778ab74d26e9a04d83796b80847f26a064b5ffe07e776216b65b05b2e41a",
+    "install.sh": "52555055f2674d85a8f3a0f7683000d9691435c53201fa0a587b979523daccdd",
+    "komnet-v2.0.0-darwin-arm64.tar.gz": "2f303573922fe95d2073bc29e001731c8f23014670e2c287c9999ecbe51699ee",
+    "komnet-v2.0.0-darwin-x64.tar.gz": "a30a0adafc6f05a5d2f000a7381666ce4ae1a936dae718816169df4f605f35b0",
+    "komnet-v2.0.0-linux-arm64.tar.gz": "b2291551d1ea1e7cf9e0725341174b5a9a602fa63f5a1224e263ea8b28fa0d69",
+    "komnet-v2.0.0-linux-x64.tar.gz": "eec17d6fa1d39140ab534f25fd1f7353a4986ccf42998a67d9b837350c1663c9"
+  },
+  "npm": {
+    "komnet": "sha512-q+LDl63CIeWWT/DGHccs6aV9M8BIGuSfOFrXOjPkO1GjhKDYVDvsN7eHuNdH2l4wxzCxI/c373JXZdsUY4aPCg==",
+    "@komnet/core": "sha512-p/6cmCY5IhtdVhCO8XlGwk7MY94wNQy2eqcw8xgRi02YIGqinETe2aTw0JzV2dBz4lWwDv2B87Q+D0cfavsMoA==",
+    "@komnet/daemon": "sha512-mmAOwf4sRPr+ih2aDsO7aQpap0+6aYoTkGajXLcLtXm3hKB1GuMCngdSBxKM/HzgQDH74fPKKkvxizssNwsDBQ==",
+    "@komnet/mcp": "sha512-J+uUGA68Z2dd8kjM06UpJOnCVsiUY4dpg0cXLfxp4rJRu5nrO1ycoFUP28OxBdaDjTMnFCh3RB/6ug8ywYVtNw==",
+    "@komnet/protocol": "sha512-eL6GY3L6fin1dXOHt9UG6eFRPHgDVM1ZgQLyPeGQVqPzxvbZmoxANPp9UZkqShBy0LUmQ6Z03xSQ3Jv/Zid76g=="
+  }
+}

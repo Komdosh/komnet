@@ -10,7 +10,7 @@ checks and the existing TypeScript checks while that tree remains.
 
 ## A. Freeze the reference and test the risky choices
 
-- [ ] **A1** Pin the source SHA, released binaries, npm tarball integrity and Git versions in
+- [x] **A1** Pin the source SHA, released binaries, npm tarball integrity and Git versions in
       `tests/compat`. Reproduce the baseline suite. Compare actual case names with `cases.csv`.
       Record the last supported OS, libc and CPU combinations for each channel.
 - [ ] **A2** In `docs/adr`, record Rust ownership, npm compatibility, protocol continuity
