@@ -312,8 +312,12 @@ impl NativeDaemon {
         self.observer.nearby()
     }
     #[napi(getter)]
-    pub fn ready(&self) -> bool {
-        self.observer.ready()
+    pub fn finished(&self) -> bool {
+        // A shutdown request clears readiness before the runtime has joined
+        // outstanding work. Never block the JS thread behind start or stop.
+        self.worker
+            .try_lock()
+            .is_ok_and(|worker| worker.as_ref().is_none_or(JoinHandle::is_finished))
     }
     #[napi]
     pub fn logs(&self) -> Vec<String> {

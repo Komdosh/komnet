@@ -83,6 +83,8 @@ export class Daemon {
   #server;
   #timer;
   #log;
+  #resolveClosed;
+  closed = new Promise(resolve => { this.#resolveClosed = resolve; });
   constructor({ layout = new Layout(), log, ...options } = {}) {
     this.layout = layout;
     this.#log = log;
@@ -92,8 +94,12 @@ export class Daemon {
   get agentNearby() { return this.#server.agentNearby; }
   get socketPath() { return this.layout.socketPath; }
   #drain() {
+    const finished = this.#server.finished;
     for (const line of this.#server.logs()) this.#log?.(line);
-    if (!this.#server.ready) clearInterval(this.#timer);
+    if (finished) {
+      clearInterval(this.#timer);
+      this.#resolveClosed();
+    }
   }
   async start() {
     await this.#server.start();

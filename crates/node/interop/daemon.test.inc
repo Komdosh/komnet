@@ -46,7 +46,13 @@ try {
   assert.equal((await direct.networks())[0].id,'team');
   for (const method of d.DAEMON_ONLY_METHODS) await assert.rejects(direct.call(method),/running daemon/);
   await direct.close();
+  const closed = daemon.closed;
+  assert.ok(closed instanceof Promise);
+  let stopped = false;
+  closed.then(() => { stopped = true; });
   await daemon.start();
+  assert.equal(daemon.closed,closed);
+  assert.equal(stopped,false);
   assert.ok(await d.DaemonClient.isAlive(daemon.socketPath));
   assert.equal(daemon.sessionLive,false);
   const client = await d.DaemonClient.connect(daemon.socketPath);
@@ -62,8 +68,17 @@ try {
     await be.close();
   } finally { client.close(); }
   await daemon.stop();
+  assert.equal(stopped,true);
   assert.ok(log.some(line=>line.includes('daemon ready')));
   assert.equal(await d.DaemonClient.isAlive(daemon.socketPath),false);
+  const remoteStop = new d.Daemon({layout, notifier:'none', autoSync:false});
+  try {
+    await remoteStop.start();
+    const channel = await d.DaemonClient.connect(remoteStop.socketPath);
+    try { await channel.request('shutdown'); } finally { channel.close(); }
+    assert.equal(await Promise.race([remoteStop.closed, sleep(5000,'timeout',{ref:false})]),undefined);
+    assert.equal(await d.DaemonClient.isAlive(remoteStop.socketPath),false);
+  } finally { await remoteStop.stop(); }
   let reports=0;
   const loop = new d.SyncLoop({
     network:{state:{lastActivityAt:()=>null,hasPendingHumanDecision:()=>false},async sync(){return {recorded:1}}},
