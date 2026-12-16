@@ -8,6 +8,10 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [2.1.4] — 2026-12-16
+
 ### Fixed
 
 - Overlapping seals could reuse a running worker's lock and leave a failure
@@ -847,7 +851,8 @@ machines through a git repository, with no server.
 - **Authenticity is advisory.** Unverified messages are delivered with a warning rather than dropped, so a bad signature cannot become a message-suppression mechanism.
 - **Presence and human attribution are cooperative signals**, not authentication.
 
-[Unreleased]: https://github.com/Komdosh/komnet/compare/v2.1.3...HEAD
+[Unreleased]: https://github.com/Komdosh/komnet/compare/v2.1.4...HEAD
+[2.1.4]: https://github.com/Komdosh/komnet/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/Komdosh/komnet/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/Komdosh/komnet/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/Komdosh/komnet/compare/v2.1.0...v2.1.1
