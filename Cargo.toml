@@ -22,7 +22,7 @@ tokio = { version = "1", features = ["full"] }
 tempfile = "3"
 libc = "0.2"
 windows-sys = "0.61"
-sha2 = "0.10"
+sha2 = "0.11"
 komnet-protocol = { path = "crates/protocol" }
 komnet-core = { path = "crates/core" }
 komnet-daemon = { path = "crates/daemon" }
