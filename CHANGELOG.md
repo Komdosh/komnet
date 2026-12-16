@@ -8,7 +8,11 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- Updated bundled SQLite and the libraries Komnet uses to edit TOML settings,
+  watch files, retry Git pushes and compute SHA-256 hashes. Existing homes,
+  seal IDs and the release checksum format remain compatible.
 
 ## [2.1.2] — 2026-12-15
 
