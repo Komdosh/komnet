@@ -3,6 +3,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use komnet_compat::Reference;
 use serde_json::{Value as V, json};
+use sha2::{Digest, Sha256};
 use std::{
     env, fs,
     io::{BufRead, BufReader, Read, Write},
@@ -16,8 +17,22 @@ use tempfile::TempDir;
 mod recovery;
 mod streams;
 
+fn file_sha256(path: &Path) -> Result<String> {
+    let mut reader = BufReader::new(fs::File::open(path)?);
+    let mut sha = Sha256::new();
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            break;
+        }
+        sha.update(chunk);
+        let len = chunk.len();
+        reader.consume(len);
+    }
+    Ok(hex::encode(sha.finalize()))
+}
+
 fn baseline(file: &Path, dir: &Path) -> Result<PathBuf> {
-    use sha2::{Digest, Sha256};
     let versions: V = serde_json::from_str(include_str!("../../reference.json"))?;
     let os = match env::consts::OS {
         "macos" => "darwin",
@@ -30,10 +45,8 @@ fn baseline(file: &Path, dir: &Path) -> Result<PathBuf> {
         other => bail!("unsupported CPU {other}"),
     };
     let name = format!("komnet-v2.0.0-{os}-{arch}.tar.gz");
-    let mut sha = Sha256::new();
-    std::io::copy(&mut fs::File::open(file)?, &mut sha)?;
     ensure!(
-        versions["sha256"][&name] == format!("{:x}", sha.finalize()),
+        versions["sha256"][&name] == file_sha256(file)?,
         "reference hash differs from pinned {name}"
     );
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(file)?));
@@ -297,10 +310,7 @@ fn main() -> Result<()> {
     // Holding one copy also protects long matrix runs from a concurrent rebuild.
     let candidate = scratch.path().join("candidate");
     fs::copy(&source, &candidate)?;
-    use sha2::{Digest, Sha256};
-    let mut sha = Sha256::new();
-    std::io::copy(&mut fs::File::open(&candidate)?, &mut sha)?;
-    println!("Candidate SHA-256 {:x}", sha.finalize());
+    println!("Candidate SHA-256 {}", file_sha256(&candidate)?);
     let filter = args.next().map(|arg| arg.to_string_lossy().to_string());
     ensure!(args.next().is_none(), "unexpected arguments");
     let old = baseline(&archive, scratch.path())?;

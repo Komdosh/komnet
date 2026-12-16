@@ -242,7 +242,7 @@ fn manifest(
         toolchain: toolchain.to_owned(),
         target: target.to_owned(),
         file: archive_name(version, suffix),
-        digest: format!("{:x}", Sha256::digest(archive)),
+        digest: hex::encode(Sha256::digest(archive)),
         size: archive.len(),
     }
 }
@@ -319,7 +319,7 @@ fn validate(dir: &Path, version: &str, sha: &str, toolchain: &str, run: &str) ->
         );
         let bytes = fs::read(dir.join(&m.file))?;
         ensure!(
-            bytes.len() == m.size && format!("{:x}", Sha256::digest(&bytes)) == m.digest,
+            bytes.len() == m.size && hex::encode(Sha256::digest(&bytes)) == m.digest,
             "checksum mismatch for {}",
             m.file
         );
@@ -378,6 +378,15 @@ mod tests {
             ]);
         }
         bytes
+    }
+
+    #[test]
+    fn manifest_uses_lowercase_sha256() {
+        let m = manifest(b"abc", "2.1.0", "linux-x64", "target", "abcdef", "rustc");
+        assert_eq!(
+            m.digest,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 
     #[test]

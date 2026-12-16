@@ -61,7 +61,7 @@ fn transaction_id(room: &str, ids: &[String]) -> String {
     hash.update(room);
     hash.update([0]);
     hash.update(ids.join("\0"));
-    format!("{:x}", hash.finalize())[..16].to_owned()
+    hex::encode(&hash.finalize()[..8])
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
@@ -634,4 +634,13 @@ fn standalone(method: &str, args: &[V], gate: Option<&exclusive::Gate>) -> Resul
         );
     }
     transport.compact()
+}
+
+#[test]
+fn transaction_id_matches_existing_seals() {
+    let ids = [
+        "01ARZ3NDEKTSV4RRFFQ69G5FAV".to_owned(),
+        "01ARZ3NDEKTSV4RRFFQ69G5FAW".to_owned(),
+    ];
+    assert_eq!(transaction_id("release", &ids), "0de048dbafd72bcf");
 }
