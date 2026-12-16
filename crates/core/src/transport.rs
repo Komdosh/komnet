@@ -1,5 +1,4 @@
 use super::*;
-use rand::Rng;
 use std::io::{ErrorKind, Read};
 #[cfg(unix)]
 use std::os::unix::{fs::MetadataExt, process::CommandExt};
@@ -704,7 +703,7 @@ pub fn backoff(attempt: u32, base: u64, cap: u64) -> u64 {
     let ceiling = base
         .saturating_mul(1u64 << attempt.saturating_sub(1).min(63))
         .min(cap);
-    rand::rng().random_range(0..ceiling.max(1))
+    rand::random_range(0..ceiling.max(1))
 }
 pub fn non_ff(msg: &str) -> bool {
     msg.contains("non-fast-forward")
