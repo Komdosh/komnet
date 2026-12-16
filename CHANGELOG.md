@@ -8,7 +8,12 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- Overlapping seals could reuse a running worker's lock and leave a failure
+  warning in `komnet doctor` after a successful seal. The daemon now keeps
+  polling during a seal without starting another pass for the same network.
+  Restart the daemon after upgrading.
 
 ## [2.1.3] — 2026-12-16
 

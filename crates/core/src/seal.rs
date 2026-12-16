@@ -372,7 +372,10 @@ impl<'a> Room<'a> {
         if !first.due() {
             return Ok(first.skip(self.id, &first.reason));
         }
-        let Some(lease) = self.acquire()? else {
+        let Some(mut owner) = self.local_lease()? else {
+            return Ok(first.skip(self.id, "another local worker holds the seal lock"));
+        };
+        let Some(lease) = self.acquire(&mut owner)? else {
             return Ok(first.skip(self.id, "another node holds the seal lock"));
         };
         let result = self.execute(&lease);

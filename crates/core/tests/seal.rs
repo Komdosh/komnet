@@ -26,6 +26,9 @@ case " $* " in
     if [ -f "$HOME/audit" ] && [ -e "$HOME/seal-agent/networks/acme/lock" ]; then
       touch "$HOME/held"
     fi
+    if [ -f "$HOME/pause-after-plan" ] && [ -f "$HOME/seal-agent/networks/acme/rooms/safety/rooms/safety/.seal/transaction.json" ]; then
+      mv "$HOME/pause-after-plan" "$HOME/pause"
+    fi
     if [ -f "$HOME/pause" ]; then
       mv "$HOME/pause" "$HOME/entered"
       n=0
@@ -665,6 +668,51 @@ fn k318_respect_legacy_lease() {
         assert_eq!(result["sealed"], 0);
         assert!(result["skipped"].as_str().unwrap().contains("lock"));
         assert_eq!(f.show(BRANCH, LOCK), legacy.to_string());
+    });
+}
+
+#[test]
+fn same_agent_cannot_adopt_another_homes_lease() {
+    isolated(2, |f| {
+        f.four();
+        let other = lease("seal-agent");
+        write_lock(&f, &other);
+        publish(&f.room, BRANCH);
+        let before = f.remote(&["show-ref"]);
+        let result = f.run("seal");
+        assert_eq!(result["sealed"], 0);
+        assert!(result["skipped"].as_str().unwrap().contains("lock"));
+        assert_eq!(f.remote(&["show-ref"]), before);
+        assert_eq!(f.run("doctor")["sealFailures"], json!([]));
+    });
+}
+
+#[test]
+fn same_agent_overlapping_seals_leave_one_durable_record_and_no_warning() {
+    isolated(2, |f| {
+        f.four();
+        f.flag("pause-after-plan");
+        let owner = f.clone();
+        let first = thread::spawn(move || owner.run("seal"));
+        let start = Instant::now();
+        while !f.root.join("entered").exists() {
+            assert!(start.elapsed() < Duration::from_secs(30) && !first.is_finished());
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(f.files(BRANCH, TX).len(), 1);
+        let before = f.remote(&["show-ref"]);
+        let second = f.call("seal", json!({"automatic":true}));
+        let after = f.remote(&["show-ref"]);
+        f.flag("resume");
+        let result = first.join().unwrap();
+        assert_eq!(second["sealed"], 0);
+        assert!(second["skipped"].as_str().unwrap().contains("lock"));
+        assert_eq!(after, before);
+        assert_eq!(result["sealed"], 2);
+        assert_eq!(f.files("main", "rooms/safety/digest").len(), 1);
+        assert_eq!(f.files(BRANCH, "rooms/safety/msg").len(), 2);
+        assert!(f.files(BRANCH, "rooms/safety/.seal").is_empty());
+        assert_eq!(f.run("doctor")["sealFailures"], json!([]));
     });
 }
 

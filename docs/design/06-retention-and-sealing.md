@@ -130,6 +130,13 @@ expired, another node may steal the lock and resume. Lock renewal narrows the fe
 window, while the durable transaction makes overlapping recovery idempotent. A former
 holder never deletes a successor's lock because release compares the opaque token.
 
+The daemon keeps one automatic sealing pass in flight per network while polling
+continues. Each sealer also holds an OS file lock on the local network's
+`seal-<room>.lease` across all Git steps. It saves the token there before
+publishing the lease. A crash releases the file lock, so a replacement process
+in the same home can resume immediately if both the holder and token match.
+Another home using the same agent ID must wait for release or expiry.
+
 ### 4.1 Durable transaction
 
 `rooms/<id>/.seal/transaction.json` is written and pushed before `main` changes. It fixes:

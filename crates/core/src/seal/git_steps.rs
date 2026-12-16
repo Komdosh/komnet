@@ -1,4 +1,5 @@
 use super::*;
+use std::io::{Read, Seek};
 
 impl Network {
     /// A killed process may leave a raw merge or half a digest in the
@@ -363,26 +364,59 @@ impl Room<'_> {
         })
     }
 
-    pub(super) fn acquire(&self) -> Result<Option<Lease>> {
+    // The network lock is intentionally released between Git steps. Keep a
+    // separate, per-room file locked throughout the seal, including fetches.
+    // A crash releases the OS lock but leaves proof of which lease we wrote.
+    pub(super) fn local_lease(&self) -> Result<Option<fs::File>> {
+        let path = self.net.dir.join(format!("seal-{}.lease", self.id));
+        ensure!(!path.is_symlink(), "unexpected seal lease symlink");
+        let owner = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)?;
+        match owner.try_lock() {
+            Ok(()) => Ok(Some(owner)),
+            Err(fs::TryLockError::WouldBlock) => Ok(None),
+            Err(fs::TryLockError::Error(e)) => Err(e.into()),
+        }
+    }
+
+    pub(super) fn acquire(&self, owner: &mut fs::File) -> Result<Option<Lease>> {
         let outcome = retry(3, || {
             let (_guard, head) = self.refresh_room(&[&self.branch])?;
             if let Some(lock) = self.remote_lease()?
                 && millis(&lock.expires_at).is_some_and(|t| t > Utc::now().timestamp_millis())
             {
+                if lock.holder == self.net.agent()
+                    && let Some(token) = &lock.token
+                    && !token.is_empty()
+                {
+                    owner.rewind()?;
+                    let mut saved = Vec::new();
+                    owner.take(token.len() as u64 + 1).read_to_end(&mut saved)?;
+                    if saved == token.as_bytes() {
+                        return Ok(Some(lock));
+                    }
+                }
                 if let Some(gate) = self.gate {
                     gate.log(format!(
                         "[{}] seal lock held by {} until {}",
                         self.id, lock.holder, lock.expires_at
                     ));
                 }
-                return Ok(
-                    (lock.holder == self.net.agent() && lock.token.is_some()).then_some(lock)
-                );
+                return Ok(None);
             }
+            let token = uuid::Uuid::new_v4().to_string();
+            owner.rewind()?;
+            owner.set_len(0)?;
+            owner.write_all(token.as_bytes())?;
+            owner.sync_data()?;
             let lease = Lease {
                 v: 2,
                 holder: self.net.agent().into(),
-                token: Some(uuid::Uuid::new_v4().to_string()),
+                token: Some(token),
                 acquired_at: now(),
                 expires_at: self.lease_expiry()?,
             };

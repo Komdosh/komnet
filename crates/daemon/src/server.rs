@@ -251,6 +251,7 @@ impl Daemon {
         let mut activity = Instant::now();
         let mut failures = 0u32;
         let mut stop = self.stop.subscribe();
+        let mut sealing = None;
         loop {
             if *stop.borrow()
                 || !self
@@ -288,27 +289,16 @@ impl Daemon {
                     human = pending;
                     failures = 0;
                     poll.status.lock().unwrap().1 = Some(chrono::Utc::now().timestamp_millis());
-                    let this = self.clone();
-                    let net = n.clone();
-                    tokio::task::spawn_blocking(move || {
-                        if *this.stop.borrow() {
-                            return;
-                        }
-                        if let Ok(due) = this.invoke(&net, "roomsNeedingSeal", json!({})) {
-                            for d in rows(&due) {
-                                if *this.stop.borrow() {
-                                    break;
-                                }
-                                if let Err(e) = this.invoke(
-                                    &net,
-                                    "seal",
-                                    json!({"room":d["roomId"],"automatic":true}),
-                                ) {
-                                    this.log(&format!("[{net}] seal failed: {e}"))
-                                }
-                            }
-                        }
-                    });
+                    // A seal can span many polls. Keep syncing without queuing
+                    // additional passes behind the active one.
+                    if sealing
+                        .as_ref()
+                        .is_none_or(tokio::task::JoinHandle::is_finished)
+                    {
+                        let this = self.clone();
+                        let net = n.clone();
+                        sealing = Some(tokio::task::spawn_blocking(move || this.seal_due(&net)));
+                    }
                 }
                 other => {
                     failures = failures.saturating_add(1);
@@ -334,6 +324,24 @@ impl Daemon {
                 .delay_ms(state, failures, rand::random())
                 .unwrap_or(60000);
             tokio::select! {_=stop.changed()=>break,_=tokio::time::sleep(Duration::from_millis(ms))=>{},_=poll.wake.notified()=>{}}
+        }
+    }
+    fn seal_due(&self, net: &str) {
+        if *self.stop.borrow() {
+            return;
+        }
+        let Ok(due) = self.invoke(net, "roomsNeedingSeal", json!({})) else {
+            return;
+        };
+        for room in rows(&due) {
+            if *self.stop.borrow() {
+                break;
+            }
+            if let Err(e) =
+                self.invoke(net, "seal", json!({"room":room["roomId"],"automatic":true}))
+            {
+                self.log(&format!("[{net}] seal failed: {e}"))
+            }
         }
     }
     // A peer awaiting an answer can still see this attached session. No
