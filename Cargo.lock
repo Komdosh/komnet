@@ -380,6 +380,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "hex"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
 name = "hostname"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -499,6 +505,7 @@ dependencies = [
  "chrono",
  "csv",
  "flate2",
+ "hex",
  "libc",
  "serde",
  "serde_json",
@@ -514,6 +521,7 @@ version = "2.1.2"
 dependencies = [
  "anyhow",
  "chrono",
+ "hex",
  "hostname",
  "komnet-protocol",
  "libc",
@@ -1529,6 +1537,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "flate2",
+ "hex",
  "regex",
  "semver",
  "serde",

@@ -15,6 +15,7 @@ tempfile.workspace = true
 anyhow.workspace = true
 libc.workspace = true
 sha2.workspace = true
+hex.workspace = true
 serde_yaml.workspace = true
 flate2 = "1"
 tar = "0.4"

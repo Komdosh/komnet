@@ -77,8 +77,8 @@ cp "$HOME/komnet" "$5/release/komnet""#,
                 .unwrap()
                 .success()
         );
-        let hash = Sha256::digest(fs::read(dir.join(&name)).unwrap());
-        fs::write(dir.join("SHA256SUMS"), format!("{hash:x}  {name}\n")).unwrap();
+        let hash = hex::encode(Sha256::digest(fs::read(dir.join(&name)).unwrap()));
+        fs::write(dir.join("SHA256SUMS"), format!("{hash}  {name}\n")).unwrap();
     }
 
     fn command(&self) -> Command {
