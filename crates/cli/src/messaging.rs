@@ -267,9 +267,23 @@ fn show_sent(a: &Args, m: &V, mut evidence: V) -> Result<i32> {
     let h = &m["header"];
     let room = s(&h["room"]);
     let id = s(&h["id"]);
-    if let Some(network) = a.opt("network") {
-        evidence["trace"] = json!(format!("komnet trace {id} --network {network}"));
+    let mut scope = String::new();
+    if let Some(agent) = a.opt("agent").filter(|id| !id.is_empty()) {
+        scope.push_str(&format!(" --agent {agent}"));
     }
+    if let Some(network) = a.opt("network") {
+        if !network.starts_with('-')
+            && network
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_-./".contains(c))
+        {
+            scope.push_str(&format!(" --network {network}"));
+        } else {
+            let quoted = network.replace('\'', if cfg!(windows) { "''" } else { "'\\''" });
+            scope.push_str(&format!(" --network='{quoted}'"));
+        }
+    }
+    evidence["trace"] = json!(format!("komnet trace {id}{scope}"));
     let mut result = message_json(m);
     result["delivery"] = evidence["publication"].clone();
     for key in ["publication", "forecast", "trace"] {
@@ -283,7 +297,7 @@ fn show_sent(a: &Args, m: &V, mut evidence: V) -> Result<i32> {
         if let Some(reason) = evidence["queueReason"].as_str() {
             out!("  remote said: {reason}")
         }
-        out!("  run komnet sync to publish it — do NOT send it again");
+        out!("  run komnet sync{scope} to publish it — do NOT send it again");
     } else if result["publication"] != "pushed" {
         out!("? publication unknown for {id} — check the trace, do NOT send it again");
     } else {

@@ -32,7 +32,9 @@ pub mod work;
 pub use config::{binding, config, home, resolve_network, select_network};
 pub use delivery::diff_room_heads;
 pub use policy::scan;
-pub use transport::{concise as concise_failure, first_meaningful_line, git, process_alive};
+pub use transport::{
+    concise as concise_failure, first_meaningful_line, git, git_path, process_alive,
+};
 
 #[derive(Debug)]
 pub struct Failure(pub &'static str, pub String);

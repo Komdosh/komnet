@@ -8,6 +8,7 @@ pub fn run(a: &Args, executable: Option<&Path>) -> Result<i32> {
     let binary = executable
         .map(Path::to_owned)
         .map_or_else(env::current_exe, Ok)?;
+    let git = komnet_core::git_path()?;
     let dir = tempfile::Builder::new().prefix("komnet-demo-").tempdir()?;
     let root = dir.path();
     // Never inherit a real Git worktree, remote rewrite, agent identity or daemon.
@@ -24,6 +25,7 @@ pub fn run(a: &Args, executable: Option<&Path>) -> Result<i32> {
             .env("GIT_AUTHOR_EMAIL", "demo@komnet.invalid")
             .env("GIT_COMMITTER_EMAIL", "demo@komnet.invalid")
             .env("KOMNET_HOME", root.join(agent))
+            .env("KOMNET_GIT", git)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", root.join("empty.gitconfig"))
             .env("GIT_ALLOW_PROTOCOL", "file");
@@ -49,7 +51,7 @@ pub fn run(a: &Args, executable: Option<&Path>) -> Result<i32> {
         Ok(output.stdout)
     };
     isolated(
-        Path::new("git"),
+        Path::new(git),
         "checkout",
         &[
             "init",

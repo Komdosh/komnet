@@ -358,10 +358,16 @@ impl Network {
         if !note.is_empty() {
             input["body"] = format!("{}\n\n{note}", s(&input["body"])).into();
         }
-        let msg = self.send(room, &input, false)?;
-        if let Some(a) = &ack {
-            self.state.complete(s(&a["id"]), false, false)?;
-        }
+        let msg = if let Some(a) = &ack {
+            let _lock = self.lock()?;
+            let id = s(&a["id"]);
+            ensure!(self.item(id)? == *a, "handshake changed during sync");
+            let (msg, _) = self.send_locked(room, &input, false)?;
+            self.state.complete(id, false, false)?;
+            msg
+        } else {
+            self.send(room, &input, false)?
+        };
         let mut peers = vec![];
         for row in arr(&self.agents("presence", &V::Null)?) {
             if row["id"] != self.agent() {

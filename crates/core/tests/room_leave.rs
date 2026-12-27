@@ -1,11 +1,88 @@
 mod fixture;
 use fixture::*;
-use komnet_core::Network;
+use komnet_core::{Network, git};
 use serde_json::{Value as V, json};
 use std::fs;
 
 fn send(a: &Agent, body: &str) -> V {
     a.call("send", json!({"input":{"body":body,"mentions":[B]}}))["header"]["id"].take()
+}
+
+#[test]
+fn missing_worktree_keeps_the_named_outbox_visible_and_sync_restores_it() {
+    isolated(|dir| {
+        let (a, b) = pair(dir);
+        let remote = dir.join("remote.git");
+        let offline = dir.join("offline");
+        fs::rename(&remote, &offline).unwrap();
+        let id = send(&a, "Rebuild from the branch");
+        let queued = a.call("outbox", json!({}));
+        assert_eq!(queued[0]["ahead"], 1);
+        let network = a.0.join("networks").join(PROJECT);
+        let tree = network.join("rooms").join(ROOM);
+        let store = network.join("git");
+        let head = git(&tree, &["rev-parse", "HEAD"]).unwrap();
+        git(&store, &["worktree", "remove", tree.to_str().unwrap()]).unwrap();
+        assert!(!tree.exists());
+        assert_eq!(
+            git(
+                &store,
+                &[
+                    "rev-list",
+                    "--count",
+                    "refs/remotes/origin/room/work..refs/heads/room/work"
+                ]
+            )
+            .unwrap(),
+            "1"
+        );
+        let visible = a.call("outbox", json!({}));
+        assert!(!tree.exists());
+        fs::rename(&offline, &remote).unwrap();
+        let error = a.request("roomLeave", json!({})).unwrap_err();
+        assert!(error.to_string().contains("komnet sync"), "{error:#}");
+        assert_eq!(visible, queued);
+        assert!(!tree.exists());
+        assert_eq!(
+            a.call("sync", json!({}))["drained"],
+            json!([{"roomId":ROOM,"pushed":1}])
+        );
+        assert_eq!(git(&remote, &["rev-parse", "room/work"]).unwrap(), head);
+        assert_eq!(a.call("outbox", json!({})), json!([]));
+        assert_eq!(a.call("roomLeave", json!({}))["left"], ROOM);
+        b.sync();
+        assert_eq!(b.call("inbox", json!({"preview":true}))[0]["id"], id);
+    });
+}
+
+#[test]
+fn detached_worktree_cannot_mask_unpublished_commits_or_be_discarded() {
+    isolated(|dir| {
+        let (a, b) = pair(dir);
+        let remote = dir.join("remote.git");
+        let offline = dir.join("offline");
+        fs::rename(&remote, &offline).unwrap();
+        let id = send(&a, "Retain the named branch");
+        fs::rename(&offline, &remote).unwrap();
+        let tree = a.0.join("networks").join(PROJECT).join("rooms").join(ROOM);
+        git(
+            &tree,
+            &["switch", "--detach", "refs/remotes/origin/room/work"],
+        )
+        .unwrap();
+        let visible = a.call("outbox", json!({}));
+        let error = a.request("roomLeave", json!({})).unwrap_err();
+        assert!(error.to_string().contains("detached"), "{error:#}");
+        assert_eq!(visible[0]["ahead"], 1);
+        assert!(a.request("sync", json!({})).is_err());
+        git(&tree, &["switch", "room/work"]).unwrap();
+        a.sync();
+        b.sync();
+        assert_eq!(b.call("inbox", json!({"preview":true}))[0]["id"], id);
+        git(&tree, &["switch", "--detach"]).unwrap();
+        assert!(a.request("roomLeave", json!({})).is_err());
+        assert!(tree.join(".git").is_file());
+    });
 }
 
 #[test]

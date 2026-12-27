@@ -140,11 +140,19 @@ impl Network {
         let mut created = false;
         let mut result = json!({"joined":id});
         if method == "roomLeave" {
-            if tree.exists() {
+            let present = tree.try_exists()?;
+            if present {
                 ensure!(
-                    delivery::ahead(&tree, &branch)? == 0,
-                    "room {id} has unpublished commits. Run 'komnet sync' when online, then retry leaving."
+                    git(&tree, &["symbolic-ref", "-q", "HEAD"])
+                        .is_ok_and(|head| head == format!("refs/heads/{branch}")),
+                    "room {id} has a detached or unexpected HEAD. Inspect the worktree with 'komnet doctor' and restore {branch} before leaving."
                 );
+            }
+            ensure!(
+                self.room_ahead(&id)? == 0,
+                "room {id} has unpublished commits. Run 'komnet sync' when online, then retry leaving."
+            );
+            if present {
                 git(
                     &store,
                     &["worktree", "remove", tree.to_str().context("invalid path")?],

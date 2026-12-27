@@ -9,8 +9,11 @@ After rejoining, a question that already had an answer could appear pending agai
 
 ## Decision
 
-Check for unpublished commits under the network lock before removing a room
-worktree. Refuse the leave until sync publishes the commits. A client that
+Under the network lock, compare the named room branch with its remote-tracking
+ref. The branch retains queued commits even if its worktree has disappeared.
+Sync restores a missing worktree before checking for interrupted seals and
+publishing queued messages. Refuse to leave while commits remain unpublished
+or the worktree is detached or on the wrong branch. A client that
 opened the network before another client left must recheck the subscription
 before recreating a missing worktree or replaying a room without a cursor.
 

@@ -149,6 +149,51 @@ fn k049_assert_identity() {
     )
 }
 #[test]
+fn send_hints_keep_the_selected_agent_and_network() {
+    let t = both();
+    let second = t.home("reviews.git");
+    t.bare(&second);
+    t.run(
+        B,
+        &[
+            "init",
+            "--repo",
+            second.to_str().unwrap(),
+            "--network",
+            "reviews",
+        ],
+    );
+    t.run(B, &["room", "create", "work", "--network", "reviews"]);
+    let args = ["--agent", "bob", "--network", "reviews", "send", "work"];
+    let sent = t.json("host", &[&args[..], &["Hello"]].concat());
+    let trace = sent["trace"].as_str().unwrap();
+    let run_hint = |hint: &str| {
+        let args = hint
+            .strip_prefix("komnet ")
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>();
+        t.json("host", &args)
+    };
+    assert_eq!(run_hint(trace)["id"], sent["id"]);
+    let gone = t.home("offline");
+    fs::rename(&second, &gone).unwrap();
+    let output = t.run("host", &[&args[..], &["Offline"]].concat());
+    let hint = output.split_once("with komnet trace ").unwrap().1.trim();
+    let trace = format!("komnet trace {hint}");
+    assert_eq!(run_hint(&trace)["pushed"], false);
+    let sync = output
+        .split_once("run ")
+        .unwrap()
+        .1
+        .split_once(" to publish")
+        .unwrap()
+        .0;
+    fs::rename(&gone, &second).unwrap();
+    assert_eq!(run_hint(sync)["drained"][0]["pushed"], 1);
+    assert_eq!(run_hint(&trace)["pushed"], true);
+}
+#[test]
 fn k050_setup_agent() {
     let t = Test::new();
     provision(&t, "bob", "codex");

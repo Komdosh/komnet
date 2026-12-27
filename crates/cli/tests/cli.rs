@@ -893,6 +893,12 @@ fn k037_handshake_ack() {
     assert_eq!(r["thread"], m["thread"]);
     assert_eq!(r["addressed"], json!(["alice"]));
     assert_eq!(r["message"]["tags"], json!(["handshake-ack"]));
+    t.run("bob", &["room", "leave", "general"]);
+    t.run("bob", &["room", "join", "general"]);
+    assert_eq!(
+        t.json("bob", &["inbox", "--processed"])["items"][0]["id"],
+        m["message"]["id"]
+    );
     assert_eq!(pending(&t), json!([]))
 }
 #[test]

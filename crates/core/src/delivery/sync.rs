@@ -121,11 +121,16 @@ impl Network {
             repaired.push(json!({"worktree":self.record(),"paths":["unpublished seal merge"]}));
         }
         for r in self.subscriptions() {
-            if self.room(&r)?.exists() {
-                let count = self.repair_seal(&r)?;
-                if count > 0 {
-                    repaired.push(json!({"worktree":self.room(&r)?,"paths":[format!("{count} unpublished seal commit(s)")]}));
+            let tree = self.room(&r)?;
+            if !tree.try_exists()? {
+                if self.room_ahead(&r)? == 0 {
+                    continue;
                 }
+                self.ensure_room(&r)?;
+            }
+            let count = self.repair_seal(&r)?;
+            if count > 0 {
+                repaired.push(json!({"worktree":tree,"paths":[format!("{count} unpublished seal commit(s)")]}));
             }
         }
         Ok(repaired)

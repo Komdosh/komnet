@@ -28,10 +28,11 @@ pub(crate) fn wait_timeout(q: &V) -> u64 {
         .unwrap_or(30_000)
         .clamp(1000, 60_000) as u64
 }
-pub(crate) fn ahead(tree: &Path, branch: &str) -> Result<u64> {
-    let range = format!("refs/remotes/origin/{branch}..HEAD");
-    Ok(git(tree, &["rev-list", "--count", &range])
-        .or_else(|_| git(tree, &["rev-list", "--count", "HEAD"]))?
+fn ahead(repo: &Path, branch: &str) -> Result<u64> {
+    let local = format!("refs/heads/{branch}");
+    let range = format!("refs/remotes/origin/{branch}..{local}");
+    Ok(git(repo, &["rev-list", "--count", &range])
+        .or_else(|_| git(repo, &["rev-list", "--count", &local]))?
         .parse()?)
 }
 pub(crate) fn deliver(h: &V, agent: &str, machine: Option<&str>) -> bool {
@@ -53,14 +54,21 @@ fn files(dir: &Path, out: &mut Vec<V>) -> Result<()> {
     Ok(())
 }
 impl Network {
+    pub(crate) fn room_ahead(&self, room: &str) -> Result<u64> {
+        let tree = self.room(room)?;
+        let store = self.store();
+        let branch = format!("room/{room}");
+        // A subscription can predate the first local checkout.
+        let local = format!("refs/heads/{branch}");
+        if !tree.try_exists()? && git(&store, &["for-each-ref", &local])?.is_empty() {
+            return Ok(0);
+        }
+        ahead(&store, &branch)
+    }
     fn outbox(&self) -> Result<Vec<V>> {
         let mut out = vec![];
         for room in self.subscriptions() {
-            let tree = self.room(&room)?;
-            if !tree.exists() {
-                continue;
-            }
-            let count = ahead(&tree, &format!("room/{room}"))?;
+            let count = self.room_ahead(&room)?;
             if count > 0 {
                 out.push(json!({"roomId":room,"ahead":count,"since":self.state.val(&format!("queuedSince:{room}"))?,"reason":self.state.val(&format!("queuedReason:{room}"))?}));
             }
