@@ -61,7 +61,10 @@
       "sealCheck",
       "sessionOpen",
       "sessionClose",
-      "shutdown"
+      "shutdown",
+      "waiting",
+      "who",
+      "stats"
     ],
     "NOTIFIER_KINDS": ["os", "file", "terminal", "webhook", "none"],
     "SERVICE_LABEL": "dev.komnet.daemon"
@@ -220,7 +223,7 @@
     {
       "kind": "const",
       "name": "METHODS",
-      "signature": ": readonly [ \"ping\", \"status\", \"sync\", \"rooms\", \"roomShow\", \"roomCreate\", \"roomJoin\", \"roomLeave\", \"send\", \"answer\", \"reviewRequest\", \"reviewUpdate\", \"reviews\", \"taskCreate\", \"taskClaim\", \"taskUpdate\", \"tasks\", \"claim\", \"claimRelease\", \"claims\", \"taskShow\", \"agenda\", \"resume\", \"policy\", \"approvals\", \"approve\", \"approveRevoke\", \"read\", \"history\", \"search\", \"decisions\", \"inbox\", \"health\", \"outbox\", \"surroundings\", \"networks\", \"trace\", \"forecastDelivery\", \"inboxDrain\", \"inboxComplete\", \"inboxReopen\", \"agents\", \"machines\", \"peers\", \"machineRoom\", \"profileGet\", \"profileUpdate\", \"presence\", \"announce\", \"handshake\", \"receipts\", \"mentions\", \"waitInbox\", \"seal\", \"sealCheck\", \"sessionOpen\", \"sessionClose\", \"shutdown\" ]"
+      "signature": ": readonly [ \"ping\", \"status\", \"sync\", \"rooms\", \"roomShow\", \"roomCreate\", \"roomJoin\", \"roomLeave\", \"send\", \"answer\", \"reviewRequest\", \"reviewUpdate\", \"reviews\", \"taskCreate\", \"taskClaim\", \"taskUpdate\", \"tasks\", \"claim\", \"claimRelease\", \"claims\", \"taskShow\", \"agenda\", \"resume\", \"policy\", \"approvals\", \"approve\", \"approveRevoke\", \"read\", \"history\", \"search\", \"decisions\", \"inbox\", \"health\", \"outbox\", \"surroundings\", \"networks\", \"trace\", \"forecastDelivery\", \"inboxDrain\", \"inboxComplete\", \"inboxReopen\", \"agents\", \"machines\", \"peers\", \"machineRoom\", \"profileGet\", \"profileUpdate\", \"presence\", \"announce\", \"handshake\", \"receipts\", \"mentions\", \"waitInbox\", \"seal\", \"sealCheck\", \"sessionOpen\", \"sessionClose\", \"shutdown\", \"waiting\", \"who\", \"stats\" ]"
     },
     {
       "kind": "type",

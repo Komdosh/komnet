@@ -413,6 +413,33 @@ exec git "$@"
     Ok(())
 }
 
+pub(super) fn rejoin(old: &Path, candidate: &Path) -> Result<()> {
+    let Pair { a, b, _root } = Pair::new(old, old)?;
+    let first = a.json(&["send", "safety", "Handled", "--mention", "bob"])?;
+    b.sync()?;
+    let id = field(&first, "id")?;
+    b.checked(&["inbox", "complete", id])?;
+    let done = b.json(&["inbox", "--processed"])?["items"].clone();
+    ensure!(done[0]["id"] == id, "reference item missing");
+
+    let new = b.switch(candidate);
+    new.checked(&["room", "leave", "safety"])?;
+    ensure!(
+        b.json(&["inbox", "--processed"])?["items"] == json!([]),
+        "unsubscribed room visible on rollback"
+    );
+    new.checked(&["room", "join", "safety"])?;
+    new.sync()?;
+    ensure!(
+        b.json(&["inbox"])?["items"] == json!([])
+            && b.json(&["inbox", "--processed"])?["items"] == done,
+        "lost completion on rollback"
+    );
+    b.checked(&["inbox", "reopen", id])?;
+    ensure!(new.json(&["inbox"])?["items"][0]["id"] == id, "lost reopen");
+    Ok(())
+}
+
 pub(super) fn budget(left: &Path, right: &Path) -> Result<()> {
     let Pair { a, b, _root } = Pair::new(left, right)?;
     let tree = a.dir().join("net");

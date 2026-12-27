@@ -281,6 +281,7 @@ fn status(a: &Args, v: &V) -> Result<()> {
         list(&v["subscriptions"], "none"),
         v["pending"]
     );
+    out!("queued     {}", v["queued"]);
     let attention = &v["attention"];
     let interrupt = arr(&attention["interrupting"]);
     if !interrupt.is_empty() {

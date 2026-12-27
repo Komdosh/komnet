@@ -185,6 +185,56 @@ pub trait Backend {
     fn networks(&mut self) -> Result<Value>;
 }
 
+/// Separate the receipt from the original message. Older daemons need
+/// read-only lookups. A failed lookup must never turn a send into a retry.
+pub fn send_evidence(
+    message: &mut Value,
+    mut read: impl FnMut(Method, Value) -> Result<Value>,
+) -> Value {
+    let receipt = message
+        .as_object_mut()
+        .and_then(|m| m.remove("evidence"))
+        .filter(Value::is_object);
+    let header = &message["header"];
+    let id = &header["id"];
+    let mentions = &header["mentions"];
+    let mut result = receipt.unwrap_or_else(|| {
+        let pushed = id
+            .as_str()
+            .and_then(|id| read(Method::Trace, json!({"messageId":id})).ok())
+            .filter(|t| t["id"] == *id && t["stored"] == true)
+            .and_then(|t| t["pushed"].as_bool());
+        let publication = match pushed {
+            Some(true) => "pushed",
+            Some(false) => "queued",
+            None => "unknown",
+        };
+        let forecast = if mentions.as_array().is_some_and(|a| !a.is_empty()) {
+            read(
+                Method::ForecastDelivery,
+                json!({"room":header["room"],"agents":mentions}),
+            )
+            .unwrap_or_default()
+        } else {
+            json!([])
+        };
+        json!({"publication":publication,"forecast":forecast})
+    });
+    if !matches!(result["publication"].as_str(), Some("pushed" | "queued")) {
+        result["publication"] = json!("unknown");
+    }
+    if !result["forecast"].is_array() {
+        result["forecast"] = mentions.as_array().into_iter().flatten()
+            .filter(|agent| **agent != "@room" && **agent != header["from"])
+            .map(|agent| json!({"agent":agent,"outlook":"unknown","reason":"routing forecast unavailable"}))
+            .collect();
+    }
+    if let Some(id) = id.as_str() {
+        result["trace"] = json!(format!("komnet trace {id}"));
+    }
+    result
+}
+
 pub struct Connection {
     home: PathBuf,
     network: Option<String>,
@@ -378,6 +428,33 @@ impl Backend for Connection {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn send_evidence_falls_back_to_exact_read_only_checks() {
+        for (trace, expected) in [
+            (json!({"id":"one","stored":true,"pushed":true}), "pushed"),
+            (json!({"id":"one","stored":true,"pushed":false}), "queued"),
+            (json!({"id":"other","stored":true,"pushed":true}), "unknown"),
+            (Value::Null, "unknown"),
+        ] {
+            let mut m = json!({"header":{"room":"general","id":"one","mentions":["bob"]}});
+            let result = send_evidence(&mut m, |method, params| match method {
+                Method::Trace => {
+                    assert_eq!(params["messageId"], "one");
+                    if trace.is_null() {
+                        bail!("connection closed")
+                    }
+                    Ok(trace.clone())
+                }
+                Method::ForecastDelivery => bail!("roster unavailable"),
+                other => panic!("unexpected {other:?} after send"),
+            });
+            assert_eq!(result["publication"], expected);
+            assert_eq!(result["forecast"][0]["agent"], "bob");
+            assert_eq!(result["forecast"][0]["outlook"], "unknown");
+            assert_eq!(result["trace"], "komnet trace one");
+        }
+    }
 
     #[test]
     fn project_binding_stays_pinned_when_the_daemon_default_changes() -> Result<()> {

@@ -15,7 +15,7 @@ const backend = {
   mode: 'direct',
   async call(method, params) {
     operations.push(method);
-    if (method === 'send') return {header: {mentions: params.input.mentions}, body: params.input.body};
+    if (method === 'send') return {header: {id:'01M9YY8GRR98RNV9MYEMFHDBSA', room:params.room, mentions:params.input.mentions}, body: params.input.body};
     if (method === 'forecastDelivery') return [{agent: params.agents[0], outlook: 'unknown'}];
     if (method === 'rooms') return [{id:'general'}];
     throw new Error('test failure from ' + method);
@@ -49,8 +49,12 @@ try {
   const list = await request('tools/list');
   assert.equal(list.tools.length, 18);
   const sent = await request('tools/call', {name:'komnet_send',arguments:{room:'general',body:'Hello',mentions:['other']}});
-  assert.deepEqual(operations,['send','forecastDelivery']);
-  assert.equal(JSON.parse(sent.content[0].text).delivery[0].outlook, 'unknown');
+  assert.deepEqual(operations,['send','trace','forecastDelivery']);
+  const receipt = JSON.parse(sent.content[0].text);
+  assert.equal(receipt.publication, 'unknown');
+  assert.equal(receipt.delivery[0].outlook, 'unknown');
+  assert.deepEqual(receipt.forecast, receipt.delivery);
+  assert.equal(receipt.trace, 'komnet trace ' + receipt.message.header.id);
   const networks = await request('tools/call', {name:'komnet_status',arguments:{view:'networks'}});
   assert.equal(JSON.parse(networks.content[0].text)[0].id,'network');
   const failed = await request('tools/call', {name:'komnet_sync',arguments:{}});

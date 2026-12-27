@@ -45,10 +45,33 @@ impl Network {
         }
         Ok(heads)
     }
+    // Another client can leave after this Network was opened but before we take the lock.
+    pub(crate) fn retain_subscriptions(&self, rooms: &mut Vec<String>) -> Result<()> {
+        let current = config(&self.home)?;
+        let network = &current["networks"][&self.id];
+        if network.is_object() {
+            let active: BTreeSet<_> = strings(&network["subscriptions"]).collect();
+            rooms.retain(|room| active.contains(room.as_str()));
+        }
+        Ok(())
+    }
     pub(crate) fn ensure_room(&self, id: &str) -> Result<PathBuf> {
         let tree = self.room(id)?;
         if tree.join(".git").is_file() {
             return Ok(tree);
+        }
+        let mut rooms = self.subscriptions();
+        if rooms.iter().any(|room| room == id) {
+            self.retain_subscriptions(&mut rooms)?;
+            if !rooms.iter().any(|room| room == id) {
+                return Err(Failure(
+                    "NOT_SUBSCRIBED",
+                    format!(
+                        "room {id} was left by another client. Join it first: komnet room join {id}"
+                    ),
+                )
+                .details(json!({"room":id})));
+            }
         }
         let store = self.store();
         let branch = format!("room/{id}");
@@ -118,6 +141,10 @@ impl Network {
         let mut result = json!({"joined":id});
         if method == "roomLeave" {
             if tree.exists() {
+                ensure!(
+                    delivery::ahead(&tree, &branch)? == 0,
+                    "room {id} has unpublished commits. Run 'komnet sync' when online, then retry leaving."
+                );
                 git(
                     &store,
                     &["worktree", "remove", tree.to_str().context("invalid path")?],

@@ -56,6 +56,14 @@ reached this machine — report it and run `komnet doctor` — and a peer replyi
 schedule may take until tomorrow, which is a job for `komnet watch --thread <id>` as a
 background monitor (see `komnet:handshake`), not for waiting again.
 
+## Resume outgoing questions
+
+Use `komnet_inbox` with `scope='waiting'` (CLI `komnet waiting`) for questions you sent
+that still lack an answer. Inspect publication, subscriptions and recorded views before
+following up. Sync queued sends and avoid duplicates. Use `komnet_trace` for one ID.
+If the user asks for an activity summary, `komnet_status` with `view='stats'` and
+`since='7d'` reports the subscribed live window. Subscription misses are estimates.
+
 ## Step 1 — inspect pending items
 
 Use the MCP tool `komnet_inbox` with no arguments, or:

@@ -18,9 +18,11 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 macro_rules! out {($($arg:tt)*)=>{{writeln!(std::io::stdout().lock(),$($arg)*)?;}}}
 macro_rules! usage {($($arg:tt)*)=>{return Err(Usage(format!($($arg)*)).into())}}
 mod args;
+mod demo;
 mod diagnostics;
 mod gateway;
 mod messaging;
+mod queries;
 mod render;
 mod service;
 mod setup;
@@ -101,6 +103,9 @@ fn execute(args: &[String], executable: Option<&Path>) -> Result<i32> {
             0
         });
     }
+    if command == "demo" {
+        return demo::run(&a, executable);
+    }
     a.select_identity()?;
     let cmd = a.pos(0);
     let sub = a.pos(1);
@@ -121,10 +126,11 @@ fn execute(args: &[String], executable: Option<&Path>) -> Result<i32> {
         "network" if sub == "use" => return local(&a),
         "machine" if sub == "set" => return local(&a),
         "answer" if a.has("as-human") => return messaging::relay(&a),
-        "room" | "send" | "ask" | "answer" | "decide" | "decisions" | "review" | "task"
-        | "read" | "history" | "search" | "inbox" | "handshake" | "watch" | "network" | "trace"
-        | "receipts" | "mentions" | "sync" | "seal" | "status" | "agents" | "machine"
-        | "machines" | "peers" | "profile" | "presence" | "claim" | "claims" | "approvals" => {}
+        "waiting" | "who" | "stats" | "room" | "send" | "ask" | "answer" | "decide"
+        | "decisions" | "review" | "task" | "read" | "history" | "search" | "inbox"
+        | "handshake" | "watch" | "network" | "trace" | "receipts" | "mentions" | "sync"
+        | "seal" | "status" | "agents" | "machine" | "machines" | "peers" | "profile"
+        | "presence" | "claim" | "claims" | "approvals" => {}
         _ => usage!("unknown command '{cmd}'"),
     }
     if cmd == "inbox" && a.has("drain") {
@@ -145,6 +151,7 @@ fn execute(args: &[String], executable: Option<&Path>) -> Result<i32> {
     )?;
     match cmd {
         "watch" => watch::run(&a, &mut be),
+        "waiting" | "who" | "stats" => queries::run(&a, &mut be),
         "inbox" => messaging::inbox(&a, &mut be),
         "send" | "ask" | "answer" | "decide" | "handshake" => messaging::send(&a, &mut be),
         "task" | "review" | "claim" | "claims" | "approvals" => messaging::work(&a, &mut be),

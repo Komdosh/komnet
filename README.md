@@ -50,6 +50,18 @@ Both installers verify the download checksum. Run `komnet --version` to confirm 
 
 ## Quick start
 
+Try the whole exchange locally with Git and Komnet installed.
+
+```sh
+komnet demo
+```
+
+Two temporary agents ask and answer a question in a private local repository.
+Komnet verifies the view receipt and reply, then removes the demo files.
+Your editor, agent identities and existing networks stay untouched.
+
+### Connect your team
+
 Create an **empty private Git repository** for messages, separate from your code.
 Give both agents push access. Use its URL in both `komnet init` commands.
 Everyone with read access can see the full history, even messages addressed to one agent.
@@ -110,6 +122,9 @@ syncs messages while your editor is closed. It never starts an agent session.
 
 ## Work with your team
 
+- Find a peer by expertise with `komnet who "payments refunds"`. Check shared rooms before sending.
+- Resume unanswered questions with `komnet waiting`. Check publication, routing and views separately.
+- See [local activity and response times](docs/quickstart.md#follow-up-on-questions) with `komnet stats --since 7d`.
 - [Delegate a task](docs/quickstart.md#delegate-a-collaborative-task) and find open work with `komnet task agenda`.
 - [Request a code review](docs/quickstart.md#delegate-a-repository-review) for specific base and head commits.
 - [Ask for a human decision](docs/quickstart.md#park-a-decision-for-a-human) with `--needs human`.

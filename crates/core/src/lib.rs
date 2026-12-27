@@ -21,6 +21,7 @@ mod delivery;
 pub mod git_api;
 mod messages;
 mod policy;
+mod queries;
 mod rooms;
 mod seal;
 mod state;
@@ -182,6 +183,9 @@ impl Network {
         }
         match method {
             "rooms" => self.rooms(),
+            "waiting" => self.waiting(p),
+            "stats" => self.stats(p),
+            "who" => self.who(p),
             "roomShow" => self.room_config(room),
             "machineRoom" | "roomCreate" | "roomJoin" | "roomLeave" => self.change_room(method, p),
             "agents" | "machines" | "peers" | "profileGet" | "profileUpdate" | "presence"
@@ -192,9 +196,8 @@ impl Network {
             "inboxDrain" => bail!(
                 "Bulk inbox drain is disabled. Inspect with 'komnet inbox' or komnet_inbox. Reply with 'komnet answer <id>' or komnet_answer, or record handled work with 'komnet inbox complete <id>' or komnet_inbox_item (action: complete)."
             ),
-            "send" => self.send(room, &p["input"], false),
-            "answer" | "answerPrompt" | "answerHuman" | "handshake" | "read" | "search"
-            | "history" | "decisions" => self.messages(method, p),
+            "send" | "answer" | "answerPrompt" | "answerHuman" | "handshake" | "read"
+            | "search" | "history" | "decisions" => self.messages(method, p),
             "approvals" | "approve" | "approveRevoke" | "reviewRequest" | "reviewUpdate"
             | "reviews" | "taskCreate" | "taskClaim" | "taskUpdate" | "tasks" | "taskShow"
             | "agenda" | "resume" | "claim" | "claimRelease" | "claims" => self.work(method, p),

@@ -65,13 +65,47 @@ impl State {
     pub fn forget(&self, room: &str) -> Result<()> {
         let tx = self.0.unchecked_transaction()?;
         tx.execute("DELETE FROM cursors WHERE room=?", [room])?;
+        // A second leave before the next sync must keep the original snapshot.
+        tx.execute(
+            "INSERT OR REPLACE INTO meta(key,value)
+             SELECT 'leftCompletions:' || room, json_group_object(id, processed_at)
+             FROM inbox WHERE room=? AND processed_at IS NOT NULL GROUP BY room",
+            [room],
+        )?;
         tx.execute("DELETE FROM inbox WHERE room=?", [room])?;
         tx.commit()?;
         Ok(())
     }
+    pub(crate) fn take_completions(&self, room: &str) -> Result<BTreeMap<String, String>> {
+        let saved: Option<String> = self
+            .0
+            .query_row(
+                "DELETE FROM meta WHERE key=? RETURNING value",
+                [format!("leftCompletions:{room}")],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(saved
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default())
+    }
     pub fn add(&self, m: &V, path: &str) -> Result<bool> {
+        self.add_with_completion(m, path, None)
+    }
+    pub(crate) fn add_with_completion(
+        &self,
+        m: &V,
+        path: &str,
+        processed_at: Option<&str>,
+    ) -> Result<bool> {
         let h = &m["header"];
-        Ok(self.0.execute("INSERT INTO inbox(id,room,sender,ts,kind,needs,priority,thread,tags,path,body) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",params![s(&h["id"]),s(&h["room"]),s(&h["from"]),s(&h["ts"]),s(&h["kind"]),s(&h["needs"]),s(&h["priority"]),s(&h["thread"]),h["tags"].to_string(),path,s(&m["body"])])?>0)
+        Ok(self.0.execute(
+            "INSERT INTO inbox(id,room,sender,ts,kind,needs,priority,thread,tags,path,body,processed_at)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+            params![s(&h["id"]),s(&h["room"]),s(&h["from"]),s(&h["ts"]),s(&h["kind"]),s(&h["needs"]),s(&h["priority"]),s(&h["thread"]),h["tags"].to_string(),path,s(&m["body"]),processed_at],
+        )? > 0)
     }
     pub fn pending(&self, room: Option<&str>) -> Result<i64> {
         Ok(self.0.query_row(

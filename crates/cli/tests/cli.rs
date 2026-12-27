@@ -598,6 +598,58 @@ fn k024_no_false_warning() {
     checked(r, 0);
 }
 #[test]
+fn send_evidence_separates_publication_forecast_and_views() {
+    let t = Test::pair();
+    t.init("carol");
+    let sent = t.json(
+        "alice",
+        &[
+            "send",
+            "general",
+            "Hello",
+            "--mention",
+            "carol",
+            "--mention",
+            "ghost",
+        ],
+    );
+    assert_eq!(sent["delivery"], "pushed");
+    assert_eq!(sent["publication"], "pushed");
+    assert_eq!(sent["forecast"][0]["agent"], "carol");
+    assert_eq!(sent["forecast"][0]["outlook"], "misses");
+    assert_eq!(sent["forecast"][1]["outlook"], "unknown");
+    assert_eq!(sent["trace"], format!("komnet trace {}", id(&sent)));
+    let q = ask(&t, "agent");
+    assert_eq!(q["forecast"][0]["outlook"], "reaches");
+    assert_eq!(
+        t.json("alice", &["trace", id(&q)])["recipients"][0]["read"],
+        false
+    );
+    t.run(
+        "bob",
+        &["send", "general", "Checking", "--reply-to", id(&q)],
+    );
+    assert_eq!(pending(&t)[0]["id"], q["id"]);
+    let reply = t.json("bob", &["answer", id(&q), "Yes"]);
+    assert_eq!(reply["publication"], "pushed");
+    assert_eq!(reply["forecast"][0]["agent"], "alice");
+    assert_eq!(reply["forecast"][0]["outlook"], "reaches");
+    t.run("bob", &["room", "leave", "general"]);
+    t.run("bob", &["room", "join", "general"]);
+    assert_eq!(pending(&t), json!([]));
+    assert_eq!(
+        t.json("bob", &["inbox", "--processed"])["items"][0]["id"],
+        q["id"]
+    );
+    let decision = t.json("alice", &["decide", "general", "Ship tonight"]);
+    assert_eq!(decision["publication"], "pushed");
+    assert_eq!(decision["forecast"], json!([]));
+    let output = t.run("alice", &["ask", "general", "When?", "--mention", "bob"]);
+    for word in ["pushed", "forecast", "reaches", "komnet trace"] {
+        assert!(output.contains(word), "{output}");
+    }
+}
+#[test]
 fn k025_forecast_join() {
     let t = Test::pair();
     t.init("carol");
@@ -760,15 +812,20 @@ fn k032_networks() {
 #[test]
 fn k033_offline_queue() {
     let t = Test::pair();
+    t.run("alice", &["sync"]); // Cache Bob's subscription before disconnecting.
     let gone = t.home("gone");
     fs::rename(&t.remote, &gone).unwrap();
     let msg = t.run("alice", &["send", "general", "Offline", "--mention", "bob"]);
     assert!(
         msg.contains("queued")
+            && msg.contains("forecast")
+            && msg.contains("reaches")
+            && msg.contains("komnet trace")
             && msg.contains("komnet sync")
             && msg.contains("do NOT send it again"),
         "{msg}"
     );
+    assert!(t.run("alice", &["status"]).contains("queued     1"));
     fs::rename(&gone, &t.remote).unwrap();
     t.run("alice", &["sync"]);
     assert_eq!(pending(&t)[0]["body"], "Offline")

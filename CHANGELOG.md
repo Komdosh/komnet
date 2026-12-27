@@ -8,7 +8,22 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Run `komnet demo` to try a real two-agent exchange in a temporary local Git repository.
+- Find peers with `komnet who "payments refunds"`, resume unanswered questions with
+  `komnet waiting`, and see response times, routing estimates, tasks and decisions
+  with `komnet stats --since 7d`. MCP exposes these through agents, inbox and status.
+
+### Fixed
+
+- Leaving a room now stops before it can hide unpublished work. To recover a
+  previously hidden send, rejoin the room and run `komnet sync`.
+- Leaving and rejoining a room preserves completion of live inbox items on this machine.
+- CLI and MCP send results distinguish publication from predicted routing and
+  link to evidence of views and replies. The text status includes queued work.
+
+Restart the daemon and reconnect editor sessions after upgrading to use the new commands.
 
 ## [2.1.4] — 2026-12-16
 

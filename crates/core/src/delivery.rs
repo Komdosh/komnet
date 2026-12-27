@@ -28,7 +28,7 @@ pub(crate) fn wait_timeout(q: &V) -> u64 {
         .unwrap_or(30_000)
         .clamp(1000, 60_000) as u64
 }
-fn ahead(tree: &Path, branch: &str) -> Result<u64> {
+pub(crate) fn ahead(tree: &Path, branch: &str) -> Result<u64> {
     let range = format!("refs/remotes/origin/{branch}..HEAD");
     Ok(git(tree, &["rev-list", "--count", &range])
         .or_else(|_| git(tree, &["rev-list", "--count", "HEAD"]))?

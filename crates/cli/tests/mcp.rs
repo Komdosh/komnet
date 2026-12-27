@@ -468,6 +468,49 @@ fn k404_policy() {
     assert_eq!(r["policy"]["approvals"]["inboundWork"], "remote")
 }
 #[test]
+fn send_evidence_keeps_offline_publication_distinct_from_routing() {
+    let t = Test::pair();
+    let q = t.json("alice", &["ask", "general", "Ready?", "--mention", "bob"]);
+    let mut c = Session::start(&t);
+    let answer = c.call("answer", json!({"messageId":q["id"],"body":"Yes"}));
+    assert_eq!(answer["header"]["inReplyTo"], q["id"]);
+    assert_eq!(answer["publication"], "pushed");
+    assert_eq!(answer["forecast"][0]["outlook"], "reaches");
+    let decision = c.call(
+        "decide",
+        json!({"room":"general","title":"Ship","body":"Tonight"}),
+    );
+    assert_eq!(decision["header"]["kind"], "decision");
+    assert_eq!(decision["publication"], "pushed");
+    assert_eq!(decision["forecast"], json!([]));
+    let gone = t.home("gone");
+    fs::rename(&t.remote, &gone).unwrap();
+    let sent = c.call(
+        "send",
+        json!({"room":"general","body":"Offline","mentions":["alice"]}),
+    );
+    let id = sent["message"]["header"]["id"].as_str().unwrap();
+    assert_eq!(sent["publication"], "queued");
+    assert_eq!(sent["forecast"][0]["outlook"], "reaches");
+    assert_eq!(sent["delivery"], sent["forecast"]);
+    assert_eq!(sent["trace"], format!("komnet trace {id}"));
+    assert_eq!(c.call("trace", json!({"messageId":id}))["pushed"], false);
+    fs::rename(&gone, &t.remote).unwrap();
+    c.call("sync", json!({}));
+    let trace = c.call("trace", json!({"messageId":id}));
+    assert_eq!(trace["pushed"], true);
+    assert_eq!(trace["recipients"][0]["read"], false);
+    assert_eq!(
+        t.json("alice", &["inbox"])["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["id"] == id)
+            .count(),
+        1
+    );
+}
+#[test]
 fn k405_delivery_forecast() {
     let t = fixture();
     let mut c = Session::start(&t);
@@ -476,6 +519,8 @@ fn k405_delivery_forecast() {
         json!({"room":"general","question":"How?","mentions":["ghost-agent"]}),
     );
     assert!(r["message"]["header"]["id"].is_string());
+    assert_eq!(r["publication"], "pushed");
+    assert_eq!(r["forecast"], r["delivery"]);
     assert_eq!(r["delivery"][0]["outlook"], "unknown");
     assert!(
         r["delivery"][0]["reason"]
@@ -739,4 +784,29 @@ fn signals_detach_even_with_stdin_open() {
         assert!(session.finish().contains("daemon mode"));
         eventually(|| count() == 0);
     }
+}
+
+#[test]
+fn outgoing_questions_and_network_activity_use_the_selected_backend() {
+    let t = Test::pair();
+    let mut client = Session::start(&t);
+    let peers = client.call("agents", json!({"view":"who","query":"alice"}));
+    assert_eq!(peers[0]["id"], "alice");
+    assert!(client.raw("agents", json!({"view":"who"}))["isError"] == true);
+    let question = client.call(
+        "ask",
+        json!({"room":"general","question":"Ready?","mentions":["alice"]}),
+    );
+    let waiting = client.call("inbox", json!({"scope":"waiting","limit":1}));
+    assert_eq!(
+        waiting["entries"][0]["id"],
+        question["message"]["header"]["id"]
+    );
+    assert_eq!(waiting["entries"][0]["needs"], "agent");
+    assert_eq!(waiting["health"]["degraded"], false);
+    assert_eq!(client.call("inbox", json!({}))["items"], json!([]));
+    let stats = client.call("status", json!({"view":"stats","since":"7d"}));
+    assert_eq!(stats["unanswered"], 1);
+    assert!(client.raw("status", json!({"view":"stats","since":"tomorrow"}))["isError"] == true);
+    client.finish();
 }

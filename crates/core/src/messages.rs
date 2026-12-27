@@ -196,6 +196,10 @@ impl Network {
         Ok(wire::thread_order(&messages))
     }
     pub(crate) fn send(&self, room: &str, input: &V, human: bool) -> Result<V> {
+        let _lock = self.lock()?;
+        Ok(self.send_locked(room, input, human)?.0)
+    }
+    fn send_locked(&self, room: &str, input: &V, human: bool) -> Result<(V, Option<String>)> {
         self.require(room, "send to")?;
         let mut body = input["body"]
             .as_str()
@@ -210,7 +214,6 @@ impl Network {
         if !body.ends_with('\n') {
             body.push('\n');
         }
-        let _lock = self.lock()?;
         let tree = self.ensure_room(room)?;
         let head = git(&tree, &["rev-parse", "HEAD"])?;
         let parent = input["inReplyTo"].as_str();
@@ -306,7 +309,7 @@ impl Network {
         {
             self.state.head(room, &local)?;
         }
-        Ok(msg)
+        Ok((msg, error))
     }
     pub(crate) fn item(&self, id: &str) -> Result<V> {
         ensure!(wire::is_ulid(id), "invalid message id");
@@ -377,21 +380,51 @@ impl Network {
         let id = s(&p["messageId"]);
         match method {
             "handshake" => self.handshake(&p["input"]),
-            "answerPrompt" | "answer" | "answerHuman" => {
+            "answerPrompt" => {
                 let x = self.item(id)?;
-                if method == "answerPrompt" {
-                    return Ok(
-                        json!({"messageId":id,"from":x["from"],"room":x["room"],"question":x["body"],"needs":x["needs"]}),
+                Ok(
+                    json!({"messageId":id,"from":x["from"],"room":x["room"],"question":x["body"],"needs":x["needs"]}),
+                )
+            }
+            "send" | "answer" | "answerHuman" => {
+                // Leave snapshots completions under this same lock.
+                let lock = self.lock()?;
+                let (mut msg, error) = if method == "send" {
+                    self.send_locked(room, &p["input"], false)?
+                } else {
+                    let x = self.item(id)?;
+                    let human = method == "answerHuman";
+                    ensure!(
+                        human || x["needs"] != "human",
+                        "message {id} is marked 'needs: human', so this direct agent path will not answer it. Surface it to a person, then relay their decision with 'komnet answer {id} \"<their words>\" --as-human'. Human attribution is cooperative, not identity proof."
                     );
+                    let sent = self.send_locked(
+                        s(&x["room"]),
+                        &json!({"body":p["body"],"kind":"answer","thread":x["thread"],"inReplyTo":id,"mentions":[x["from"]]}),
+                        human,
+                    )?;
+                    self.state.complete(id, false, human)?;
+                    sent
+                };
+                drop(lock);
+                if p["includeEvidence"] == true {
+                    let header = &msg["header"];
+                    let mentions = &header["mentions"];
+                    let forecast = if arr(mentions).is_empty() {
+                        json!([])
+                    } else {
+                        self.forecast(s(&header["room"]), mentions)
+                            .unwrap_or_default()
+                    };
+                    msg["evidence"] = json!({
+                        "publication": if error.is_some() { "queued" } else { "pushed" },
+                        "forecast": forecast,
+                    });
+                    if let Some(reason) = error {
+                        msg["evidence"]["queueReason"] = reason.into();
+                    }
                 }
-                let human = method == "answerHuman";
-                ensure!(
-                    human || x["needs"] != "human",
-                    "message {id} is marked 'needs: human', so this direct agent path will not answer it. Surface it to a person, then relay their decision with 'komnet answer {id} \"<their words>\" --as-human'. Human attribution is cooperative, not identity proof."
-                );
-                let m=self.send(s(&x["room"]),&json!({"body":p["body"],"kind":"answer","thread":x["thread"],"inReplyTo":id,"mentions":[x["from"]]}),human)?;
-                self.state.complete(id, false, human)?;
-                Ok(m)
+                Ok(msg)
             }
             "read" => {
                 let mut all = self.live(room)?;

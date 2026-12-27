@@ -37,6 +37,7 @@ commands, see [Distribution](../design/10-distribution.md).
 | [0025](0025-project-scoped-network-role-bindings.md)           | Project-scoped network and role bindings         | accepted   |
 | [0026](0026-exact-inbox-completion-and-read-evidence.md)       | Exact inbox completion and read evidence         | accepted   |
 | [0027](0027-rust-native-runtime.md)                            | Single native Rust runtime                       | accepted   |
+| [0028](0028-room-leave-and-rejoin.md)                         | Preserve local work across subscription changes  | accepted   |
 
 ## The three that shape everything else
 

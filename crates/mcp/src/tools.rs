@@ -160,6 +160,9 @@ pub fn run(b: &mut dyn Backend, name: &str, a: &Value, project: Option<&Value>) 
             if scope == "owed" {
                 return b.call(Agenda, fields(&["includeUnclaimed", "limit"]), network);
             }
+            if scope == "waiting" {
+                return b.call(Waiting, fields(&["limit"]), network);
+            }
             let mut p = fields(&["room", "needs", "tag"]);
             p["processedOnly"] = json!(scope == "processed");
             let mut result = inbox(b, p, network)?;
@@ -205,6 +208,11 @@ pub fn run(b: &mut dyn Backend, name: &str, a: &Value, project: Option<&Value>) 
             b.call(Search, p, None)
         }
         "komnet_agents" => {
+            if a["view"] == "who" {
+                ensure!(action != "describe", "who only searches profiles");
+                need(&["query"])?;
+                return b.call(Who, fields(&["query"]), network);
+            }
             if action == "describe" {
                 ensure!(
                     a.get("agent").is_none(),
@@ -236,6 +244,9 @@ pub fn run(b: &mut dyn Backend, name: &str, a: &Value, project: Option<&Value>) 
             b.call(method, json!({}), None)
         }
         "komnet_status" => {
+            if a["view"] == "stats" {
+                return b.call(Stats, fields(&["since"]), network);
+            }
             if a["view"] == "networks" {
                 return b.networks();
             }
@@ -372,17 +383,9 @@ pub fn run(b: &mut dyn Backend, name: &str, a: &Value, project: Option<&Value>) 
             if let Some(id) = a.get("replyTo") {
                 input["inReplyTo"] = id.clone()
             }
-            let message = b.call(Send, json!({"room":room,"input":input}), None)?;
-            let delivery = b
-                .call(
-                    ForecastDelivery,
-                    json!({"room":room,"agents":message["header"]["mentions"]}),
-                    None,
-                )
-                .unwrap_or_else(|_| json!([]));
-            Ok(json!({"message":message,"delivery":delivery}))
+            send_result(b, Send, json!({"room":room,"input":input}), true)
         }
-        "komnet_answer" => b.call(Answer, fields(&["messageId", "body"]), None),
+        "komnet_answer" => send_result(b, Answer, fields(&["messageId", "body"]), false),
         "komnet_decide" => {
             let body = format!(
                 "{}\n\n{}",
@@ -393,8 +396,29 @@ pub fn run(b: &mut dyn Backend, name: &str, a: &Value, project: Option<&Value>) 
             if let Some(id) = a.get("supersedes") {
                 input["inReplyTo"] = id.clone()
             }
-            b.call(Send, json!({"room":room,"input":input}), None)
+            send_result(b, Send, json!({"room":room,"input":input}), false)
         }
         _ => bail!("Tool {name} not found"),
     }
+}
+
+fn send_result(
+    backend: &mut dyn Backend,
+    method: komnet_daemon::Method,
+    mut params: Value,
+    wrap_message: bool,
+) -> Result<Value> {
+    params["includeEvidence"] = json!(true);
+    let mut message = backend.call(method, params, None)?;
+    let mut evidence =
+        komnet_daemon::send_evidence(&mut message, |op, p| backend.call(op, p, None));
+    let mut result = if wrap_message {
+        json!({"message":message,"delivery":evidence["forecast"]})
+    } else {
+        message
+    };
+    for key in ["publication", "forecast", "trace"] {
+        result[key] = evidence[key].take();
+    }
+    Ok(result)
 }

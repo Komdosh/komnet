@@ -21,6 +21,79 @@ pub(crate) fn parse_receipt(raw: &str) -> Result<V> {
     }
     Ok(v)
 }
+pub(crate) struct Audience<'a> {
+    cards: &'a [V],
+    subscriptions: BTreeMap<&'a str, BTreeSet<&'a str>>,
+}
+
+type Views<'a> = BTreeMap<&'a str, (&'a V, BTreeSet<&'a str>)>;
+
+pub(crate) fn views<'a>(receipts: &'a [V], ids: &BTreeSet<&str>) -> Views<'a> {
+    receipts
+        .iter()
+        .map(|r| {
+            (
+                s(&r["agent"]),
+                (
+                    &r["readThrough"],
+                    strings(&r["readIds"])
+                        .filter(|id| ids.contains(*id))
+                        .collect(),
+                ),
+            )
+        })
+        .collect()
+}
+
+impl<'a> Audience<'a> {
+    pub(crate) fn new(cards: &'a [V]) -> Self {
+        // A missing subscription list on a legacy card means unknown.
+        let subscriptions = cards
+            .iter()
+            .filter(|c| c["subscriptions"].is_array())
+            .map(|c| (s(&c["id"]), strings(&c["subscriptions"]).collect()))
+            .collect();
+        Self {
+            cards,
+            subscriptions,
+        }
+    }
+
+    pub(crate) fn routable(&self, agent: &str, room: &str) -> &'static str {
+        match self.subscriptions.get(agent) {
+            None => "unknown",
+            Some(rooms) if rooms.contains(room) => "yes",
+            Some(_) => "no",
+        }
+    }
+
+    pub(crate) fn recipients(&self, h: &V, views: &Views<'_>) -> Vec<V> {
+        let room = s(&h["room"]);
+        let mut addressed: BTreeSet<_> = strings(&h["mentions"])
+            .filter(|x| *x != "@room" && !wire::is_machine_token(x) && h["from"] != *x)
+            .collect();
+        if strings(&h["mentions"]).any(|x| x == "@room" || wire::is_machine_token(x))
+            || (h["needs"] == "human" && arr(&h["mentions"]).is_empty())
+        {
+            for c in self.cards {
+                let id = s(&c["id"]);
+                if self.routable(id, room) != "no" && deliver(h, id, c["machine"]["id"].as_str()) {
+                    addressed.insert(id);
+                }
+            }
+        }
+        addressed
+            .into_iter()
+            .map(|agent| {
+                let view = views.get(agent);
+                json!({"agent":agent,"routable":self.routable(agent,room),
+                "read":view.is_some_and(|(_,ids)| ids.contains(s(&h["id"]))),
+                "roomReadThrough":view.map(|(through,_)| through)})
+            })
+            .collect()
+    }
+}
+
 impl Network {
     pub(crate) fn receipt(&self, room: &str) -> Result<bool> {
         wire::assert_room_id(room)?;
@@ -48,7 +121,7 @@ impl Network {
         push(&record, "main", 3)?;
         Ok(true)
     }
-    pub(super) fn receipts(&self, room: &str) -> Result<Vec<V>> {
+    pub(crate) fn receipts(&self, room: &str) -> Result<Vec<V>> {
         wire::assert_room_id(room)?;
         let mut out = vec![];
         for path in entries(&transport::checked_path(
@@ -83,35 +156,17 @@ impl Network {
                 ],
             )
             .is_ok();
-            let mut addressed: BTreeSet<&str> = strings(&h["mentions"])
-                .filter(|x| *x != "@room" && !wire::is_machine_token(x) && h["from"] != *x)
-                .collect();
             let cards = self.cards()?;
             let receipts = self.receipts(&room)?;
-            for c in &cards {
-                if c["subscriptions"].is_array() && !strings(&c["subscriptions"]).any(|r| r == room)
-                {
-                    continue;
-                }
-                if deliver(h, s(&c["id"]), c["machine"]["id"].as_str()) {
-                    addressed.insert(s(&c["id"]));
-                }
-            }
-            let mut recipients = vec![];
-            for agent in addressed {
-                let c = cards.iter().find(|x| x["id"] == agent).unwrap_or(&V::Null);
-                let r = receipts
-                    .iter()
-                    .find(|x| x["agent"] == agent)
-                    .unwrap_or(&V::Null);
-                let routable = if !c["subscriptions"].is_array() {
-                    "unknown"
-                } else if strings(&c["subscriptions"]).any(|r| r == room) {
-                    "yes"
-                } else {
-                    "no"
-                };
-                recipients.push(json!({"agent":agent,"routable":routable,"read":strings(&r["readIds"]).any(|x|x==id),"roomReadThrough":r["readThrough"],"answered":all.iter().any(|m|m["header"]["inReplyTo"]==id&&m["header"]["from"]==agent)}));
+            let mut recipients =
+                Audience::new(&cards).recipients(h, &views(&receipts, &BTreeSet::from([id])));
+            let replied: BTreeSet<_> = all
+                .iter()
+                .filter(|m| m["header"]["inReplyTo"] == id)
+                .map(|m| s(&m["header"]["from"]))
+                .collect();
+            for row in &mut recipients {
+                row["answered"] = json!(replied.contains(s(&row["agent"])));
             }
             return Ok(
                 json!({"id":id,"room":room,"thread":h["thread"],"from":h["from"],"needs":h["needs"],"stored":true,"pushed":pushed,"recipients":recipients}),
@@ -119,7 +174,7 @@ impl Network {
         }
         Ok(V::Null)
     }
-    pub(super) fn forecast(&self, room: &str, list: &V) -> Result<V> {
+    pub(crate) fn forecast(&self, room: &str, list: &V) -> Result<V> {
         let cards = self.cards()?;
         let mut out = vec![];
         for agent in agents::expand(list, &cards) {

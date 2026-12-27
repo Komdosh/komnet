@@ -506,6 +506,9 @@ fn exercise_methods(daemon: bool) {
     assert!(call(Mentions, json!({})).is_array());
     assert!(call(Surroundings, json!({}))["threads"].is_array());
     assert_eq!(call(Outbox, json!({})), json!([]));
+    assert_eq!(call(Waiting, json!({}))["total"], 0);
+    assert_eq!(call(Who, json!({"query":"alice"}))[0]["id"], "alice");
+    assert_eq!(call(Stats, json!({"since":"7d"}))["decisions"], 1);
     assert_eq!(
         call(
             ForecastDelivery,

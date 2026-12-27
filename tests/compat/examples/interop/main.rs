@@ -393,6 +393,11 @@ fn main() -> Result<()> {
         recovery::upgrade(&old, &candidate)?;
         println!("Same-home upgrade and rollback passed");
     }
+    if filter.as_deref().is_none_or(|f| f == "rejoin") {
+        selected += 1;
+        recovery::rejoin(&old, &candidate)?;
+        println!("Completed work survived a room leave, rejoin and rollback");
+    }
     if filter.as_deref().is_none_or(|f| f == "metrics") {
         selected += 1;
         for (name, bin) in [("old", &old), ("rust", &candidate)] {

@@ -164,7 +164,10 @@ impl Network {
         let drained = self.drain()?;
         let remote = self.remote_heads()?;
         let heads = self.state.heads()?;
-        let subs = self.subscriptions();
+        let mut subs = self.subscriptions();
+        if subs.iter().any(|room| !heads.contains_key(room)) {
+            self.retain_subscriptions(&mut subs)?;
+        }
         let mut report = json!({"roomsPolled":remote.keys().filter(|k|k.starts_with("room/")).count(),"changed":[],"recorded":0,"delivered":0,"deliveredMessages":[],"drained":drained,"unverified":[],"anomalies":[],"unreadable":[],"discovered":[],"startedThreads":[],"repaired":repaired});
         if let Some(sha) = remote.get("main") {
             if git(
@@ -300,8 +303,16 @@ impl Network {
         // Keep the database transaction short by completing all Git reads first.
         let tx = self.state.0.unchecked_transaction()?;
         for (room, sha, pending) in updates {
+            let completed = if heads.contains_key(room) {
+                BTreeMap::new()
+            } else {
+                self.state.take_completions(room)?
+            };
             for (path, m) in pending {
-                if self.state.add(&m, &path)? {
+                let processed_at = completed.get(s(&m["header"]["id"])).map(String::as_str);
+                if self.state.add_with_completion(&m, &path, processed_at)?
+                    && processed_at.is_none()
+                {
                     append(&mut report, "deliveredMessages", m);
                 }
             }

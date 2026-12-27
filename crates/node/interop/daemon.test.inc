@@ -25,7 +25,8 @@ try {
   execFileSync('git',['init','-q','--bare','--initial-branch=main',remote]);
   assert.equal(await run(['init','--agent','test','--network','team','--repo',remote]),0);
   assert.equal(d.IPC_PROTOCOL_VERSION,1);
-  assert.equal(d.METHODS.length,58);
+  assert.equal(d.METHODS.length,61);
+  for (const name of ['waiting', 'who', 'stats']) assert.ok(d.METHODS.includes(name));
   for (const method of d.METHODS) {
     assert.ok(d.isMethod(method));
     assert.equal(d.isDaemonOnlyMethod(method),d.DAEMON_ONLY_METHODS.includes(method));

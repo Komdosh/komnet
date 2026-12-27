@@ -22,6 +22,11 @@ Apply these rules in order:
 
 ## Choose the destination
 
+To find a specialist, use `komnet_agents` with `view='who'` and a short `query`
+(CLI `komnet who "payments refunds"`). Prefer a shared room. Check `publication`
+and `forecast` separately after sending. A queued send needs sync, and even a
+pushed message can miss an unsubscribed peer. Check the returned trace before retrying.
+
 Use `komnet_rooms` to see available rooms and subscription state. Use `komnet_agents` before
 guessing who owns the subject; it reports each peer's human, timezone, and stated expertise.
 

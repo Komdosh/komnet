@@ -77,6 +77,9 @@ methods! {
  SessionOpen => "sessionOpen",
  SessionClose => "sessionClose",
  Shutdown => "shutdown",
+ Waiting => "waiting",
+ Who => "who",
+ Stats => "stats",
 }
 
 impl Method {
@@ -175,7 +178,7 @@ mod tests {
     }
     #[test]
     fn k367_known_methods() {
-        assert_eq!(METHODS.len(), 58);
+        assert_eq!(METHODS.len(), 61);
         for m in METHODS {
             assert_eq!(Some(*m), Method::parse(m.as_str()));
         }

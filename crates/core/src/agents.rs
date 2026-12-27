@@ -344,6 +344,96 @@ impl Network {
         push(&tree, "main", 3)?;
         Ok(true)
     }
+    fn recent_activity(&self, local: bool) -> BTreeMap<String, i64> {
+        let mut recent = BTreeMap::new();
+        for room in self.subscriptions() {
+            let messages = if local {
+                self.local_live(&room)
+            } else {
+                self.live(&room)
+            };
+            for m in messages.unwrap_or_default() {
+                let h = &m["header"];
+                let author = s(&h["from"]).to_owned();
+                if let Some(ts) = millis(s(&h["ts"])) {
+                    let last = recent.entry(author).or_insert(ts);
+                    *last = ts.max(*last);
+                }
+            }
+        }
+        recent
+    }
+
+    pub(crate) fn who(&self, p: &V) -> Result<V> {
+        let query = config::line(&p["query"], "query", 500)?.to_lowercase();
+        let words: BTreeSet<_> = query.split_whitespace().collect();
+        let mine: BTreeSet<_> = self.subscriptions().into_iter().collect();
+        let recent = self.recent_activity(true);
+        let clock = Utc::now().timestamp_millis();
+        let mut rows = vec![];
+        for c in self.cards()? {
+            let id = s(&c["id"]);
+            if id == self.agent() {
+                continue;
+            }
+            let profile = self.profile(id).unwrap_or_default();
+            let mut matched = BTreeSet::new();
+            let mut fields = vec![];
+            for (field, value) in [
+                ("id", &c["id"]),
+                ("displayName", &c["displayName"]),
+                ("role", &profile["role"]),
+                ("capabilities", &profile["capabilities"]),
+                ("responsibilities", &profile["responsibilities"]),
+                ("mission", &profile["mission"]),
+                ("currentFocus", &profile["currentFocus"]),
+                ("canHelpWith", &profile["canHelpWith"]),
+                ("workspace", &profile["environment"]["workspace"]),
+                ("expertise", &c["expertise"]),
+                ("speaksFor", &c["speaksFor"]),
+            ] {
+                let mut hit = false;
+                for text in value.as_str().into_iter().chain(strings(value)) {
+                    let text = text.to_lowercase();
+                    for &word in &words {
+                        if text.contains(word) {
+                            matched.insert(word);
+                            hit = true;
+                        }
+                    }
+                }
+                if hit {
+                    fields.push(field);
+                }
+            }
+            if matched.is_empty() {
+                continue;
+            }
+            let rooms: BTreeSet<_> = strings(&c["subscriptions"])
+                .filter(|r| mine.contains(*r))
+                .collect();
+            let status = status(&c["presence"], recent.get(id).copied(), clock);
+            rows.push(
+                json!({"id":id,"role":profile["role"],"status":status,"sharedRooms":rooms,
+                "matchedFields":fields,"score":matched.len()}),
+            );
+        }
+        rows.sort_by(|x, y| {
+            let rank = |r: &V| {
+                (
+                    r["score"].as_u64(),
+                    arr(&r["sharedRooms"]).len(),
+                    r["status"] == "live",
+                    r["status"] == "stale",
+                )
+            };
+            rank(y)
+                .cmp(&rank(x))
+                .then_with(|| s(&x["id"]).cmp(s(&y["id"])))
+        });
+        Ok(V::Array(rows))
+    }
+
     pub(crate) fn agents(&self, method: &str, p: &V) -> Result<V> {
         match method {
             "announce" => {
@@ -358,20 +448,12 @@ impl Network {
             }
             _ => (),
         }
-        let mut recent = BTreeMap::new();
         let clock = Utc::now().timestamp_millis();
-        if method != "agents" {
-            for room in self.subscriptions() {
-                for m in self.live(&room).unwrap_or_default() {
-                    let h = &m["header"];
-                    let author = s(&h["from"]).to_owned();
-                    if let Some(ts) = millis(s(&h["ts"])) {
-                        let last = recent.entry(author).or_insert(ts);
-                        *last = ts.max(*last);
-                    }
-                }
-            }
-        }
+        let recent = if method == "agents" {
+            BTreeMap::new()
+        } else {
+            self.recent_activity(false)
+        };
         let mut out = vec![];
         let mut groups: BTreeMap<String, V> = BTreeMap::new();
         for mut c in self.cards()? {

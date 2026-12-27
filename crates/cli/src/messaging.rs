@@ -147,7 +147,7 @@ pub fn relay(a: &Args) -> Result<i32> {
         io::stdin().is_terminal() && io::stdout().is_terminal(),
         "--as-human needs an interactive terminal.\n  This best-effort check prevents accidental non-interactive attribution;\n  it does not authenticate a human. Run the relay from a terminal."
     );
-    let p = json!({"messageId":message_id,"body":body});
+    let p = json!({"messageId":message_id,"body":body,"includeEvidence":true});
     let n = a.opt("network");
     let request = komnet_core::dispatch(&a.home, n, "answerPrompt", &p)?;
     out!(
@@ -165,14 +165,11 @@ pub fn relay(a: &Args) -> Result<i32> {
         matches!(reply.trim().to_ascii_lowercase().as_str(), "y" | "yes"),
         "human relay cancelled"
     );
-    let m = komnet_core::dispatch(&a.home, n, "answerHuman", &p)?;
-    if !a.json(&message_json(&m))? {
-        out!(
-            "✓ recorded as a human-relayed decision {}",
-            s(&m["header"]["id"])
-        )
-    }
-    Ok(0)
+    let mut m = komnet_core::dispatch(&a.home, n, "answerHuman", &p)?;
+    let evidence = komnet_daemon::send_evidence(&mut m, |method, params| {
+        komnet_core::dispatch(&a.home, n, method.as_str(), &params)
+    });
+    show_sent(a, &m, evidence)
 }
 
 pub fn send(a: &Args, be: &mut Connection) -> Result<i32> {
@@ -224,8 +221,12 @@ pub fn send(a: &Args, be: &mut Connection) -> Result<i32> {
     let decision = cmd == "decide";
     let answer = cmd == "answer";
     let body = a.body(2, &format!("{cmd} needs a target and text"))?;
-    let m = if answer {
-        be.call(Answer, json!({"messageId":a.pos(1),"body":body}), None)?
+    let mut m = if answer {
+        be.call(
+            Answer,
+            json!({"messageId":a.pos(1),"body":body,"includeEvidence":true}),
+            None,
+        )?
     } else {
         let room = a.room(1)?;
         let ask = cmd == "ask";
@@ -249,33 +250,49 @@ pub fn send(a: &Args, be: &mut Connection) -> Result<i32> {
         if let Some(id) = a.opt("reply-to") {
             input["inReplyTo"] = json!(id)
         }
-        be.call(Send, json!({"room":room,"input":input}), None)?
+        be.call(
+            Send,
+            json!({"room":room,"input":input,"includeEvidence":true}),
+            None,
+        )?
     };
+    let evidence =
+        komnet_daemon::send_evidence(&mut m, |method, params| be.call(method, params, None));
+    show_sent(a, &m, evidence)
+}
+
+fn show_sent(a: &Args, m: &V, mut evidence: V) -> Result<i32> {
+    let decision = a.pos(0) == "decide";
+    let answer = a.pos(0) == "answer";
     let h = &m["header"];
     let room = s(&h["room"]);
     let id = s(&h["id"]);
-    let outbox = be.call(Outbox, json!({}), None).unwrap_or_default();
-    let queued = arr(&outbox).iter().find(|r| r["roomId"] == room);
-    let mut result = message_json(&m);
-    if !decision {
-        result["delivery"] = json!(if queued.is_some() { "queued" } else { "pushed" })
+    if let Some(network) = a.opt("network") {
+        evidence["trace"] = json!(format!("komnet trace {id} --network {network}"));
+    }
+    let mut result = message_json(m);
+    result["delivery"] = evidence["publication"].clone();
+    for key in ["publication", "forecast", "trace"] {
+        result[key] = evidence[key].take();
     }
     if a.json(&result)? {
         return Ok(0);
     }
-    if let Some(q) = queued {
-        out!("⧗ queued {id} — written here, not yet on the remote");
-        if let Some(reason) = q["reason"].as_str() {
+    if result["publication"] == "queued" {
+        out!("⧗ queued {id} — written here, push unconfirmed");
+        if let Some(reason) = evidence["queueReason"].as_str() {
             out!("  remote said: {reason}")
         }
-        out!(
-            "  it goes out on the next sync; retry now with: komnet sync\n  do NOT send it again — the message is safe, and a duplicate is permanent"
-        );
+        out!("  run komnet sync to publish it — do NOT send it again");
+    } else if result["publication"] != "pushed" {
+        out!("? publication unknown for {id} — check the trace, do NOT send it again");
     } else {
         out!(
-            "✓ {} {id}",
+            "✓ {} {id} · pushed",
             if decision {
                 "decision recorded"
+            } else if a.has("as-human") {
+                "recorded as a human-relayed decision"
             } else if answer {
                 "answered"
             } else {
@@ -286,26 +303,24 @@ pub fn send(a: &Args, be: &mut Connection) -> Result<i32> {
     if decision {
         out!("  decisions are never pruned by sealing — this outlives the live window")
     }
-    if !decision && !answer {
-        if !arr(&h["mentions"]).is_empty()
-            && let Ok(forecast) = be.call(
-                ForecastDelivery,
-                json!({"room":room,"agents":h["mentions"]}),
-                None,
-            )
-        {
-            for f in arr(&forecast) {
-                let agent = s(&f["agent"]);
-                let why = s(&f["reason"]);
-                match s(&f["outlook"]) {
-                    "misses" => {
-                        eprintln!("! {agent} {why}\n  ask them to run: komnet room join {room}")
-                    }
-                    "unknown" => eprintln!("? {agent}: {why}"),
-                    _ => {}
-                }
+    for f in arr(&result["forecast"]) {
+        let agent = s(&f["agent"]);
+        let why = s(&f["reason"]);
+        match s(&f["outlook"]) {
+            "reaches" => out!("  forecast reaches {agent} · {why}"),
+            "misses" => {
+                eprintln!(
+                    "! forecast misses · {agent} {why}\n  ask them to run: komnet room join {room}"
+                )
             }
+            _ => eprintln!("? forecast unknown for {agent} · {why}"),
         }
+    }
+    out!(
+        "  check inbox views and replies with {}",
+        s(&result["trace"])
+    );
+    if !decision && !answer {
         if h["needs"] == "human" {
             out!("  parked — surface this to a human; relay attribution is cooperative.")
         }
