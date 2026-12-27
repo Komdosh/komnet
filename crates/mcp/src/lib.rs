@@ -113,6 +113,12 @@ pub fn run_stdio_at(
     run_stdio(home, network, direct, cwd, false)
 }
 
+// Node can leave stdin nonblocking even after execve. Wait below the line
+// reader so a pause in the middle of a request preserves the partial frame.
+fn stdin_lines() -> impl Iterator<Item = io::Result<String>> {
+    io::BufReader::new(pipe::Ready(io::stdin().lock())).lines()
+}
+
 fn run_stdio(
     home: &Path,
     network: Option<&str>,
@@ -173,8 +179,7 @@ fn run_stdio(
         Ok(())
     };
     if !standalone {
-        let reader = io::BufReader::new(pipe::Ready(io::stdin().lock()));
-        for line in reader.lines() {
+        for line in stdin_lines() {
             respond(line?)?;
         }
         return Ok(());
@@ -189,7 +194,7 @@ fn run_stdio(
             let (mut term, mut interrupt) = komnet_daemon::shutdown_signals()?;
             let (send, mut input) = tokio::sync::mpsc::channel(1);
             std::thread::spawn(move || {
-                for line in io::stdin().lock().lines() {
+                for line in stdin_lines() {
                     if send.blocking_send(line).is_err() {
                         break;
                     }

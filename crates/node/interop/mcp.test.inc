@@ -85,9 +85,15 @@ try {
     execFileSync('git',['init','-q','--bare','--initial-branch=main',remote]);
     assert.equal(await run(['init','--agent','test','--network',network,'--repo',remote]),0);
   }
-  const child = spawn(process.execPath,['--input-type=module','-e',
+  await checkStdio(process.execPath,['--input-type=module','-e',
     "import {runStdioServer} from '@komnet/mcp'; await runStdioServer({projectPath:process.env.HOME,direct:true})"
-  ],{timeout:30000,stdio:['pipe','pipe','inherit']});
+  ],'beta');
+  // The npm launcher execs the native server with Node's pipe flags.
+  await checkStdio('./node_modules/.bin/komnet',['mcp'],'alpha');
+} finally { rmSync(root,{recursive:true,force:true}); }
+
+async function checkStdio(program,args,network) {
+  const child = spawn(program,args,{timeout:30000,stdio:['pipe','pipe','inherit']});
   const closed = once(child,'close');
   const lines = createInterface({input:child.stdout})[Symbol.asyncIterator]();
   const reply = async () => {
@@ -106,11 +112,11 @@ try {
     const split = frame.indexOf('🧪') + 1;
     child.stdin.write(frame.subarray(0,split));
     await sleep(50);
-    assert.equal(await run(['network','use','beta']),0);
+    assert.equal(await run(['network','use',network]),0);
     child.stdin.end(frame.subarray(split));
     const response = await reply();
     assert.equal(response.id,'🧪');
-    assert.equal(JSON.parse(response.result.content[0].text).networkId,'beta');
+    assert.equal(JSON.parse(response.result.content[0].text).networkId,network);
     assert.deepEqual(await closed,[0,null]);
   } finally { if (child.exitCode === null) child.kill(); await closed; }
-} finally { rmSync(root,{recursive:true,force:true}); }
+}

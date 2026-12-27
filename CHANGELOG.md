@@ -8,7 +8,11 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- MCP sessions started through npm or `npx` now stay open between requests when
+  Node leaves the input pipe in nonblocking mode. Restart your editor's MCP
+  server after updating Komnet.
 
 ## [2.2.0] — 2026-12-27
 
