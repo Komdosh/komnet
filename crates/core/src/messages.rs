@@ -215,7 +215,7 @@ impl Network {
             body.push('\n');
         }
         let tree = self.ensure_room(room)?;
-        let head = git(&tree, &["rev-parse", "HEAD"])?;
+        let head = rooms::checked_room_head(&tree, room)?;
         let parent = input["inReplyTo"].as_str();
         let messages = if parent.is_some() || input["thread"].is_string() {
             self.live(room)?

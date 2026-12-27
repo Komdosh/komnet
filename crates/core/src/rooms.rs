@@ -1,4 +1,21 @@
 use super::*;
+
+// Push and outbox accounting use the named branch, even when HEAD points elsewhere.
+pub(crate) fn checked_room_head(tree: &Path, room: &str) -> Result<String> {
+    let output = git(tree, &["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"])?;
+    let mut lines = output.lines();
+    let head = lines.next().unwrap_or_default();
+    let branch = format!("room/{room}");
+    ensure!(
+        matches!(head.len(), 40 | 64)
+            && head.bytes().all(|c| c.is_ascii_hexdigit())
+            && lines.next() == Some(format!("refs/heads/{branch}").as_str())
+            && lines.next().is_none(),
+        "room {room} has a detached or unexpected HEAD. Inspect the worktree with 'komnet doctor' and restore {branch}."
+    );
+    Ok(head.to_owned())
+}
+
 impl Network {
     pub(crate) fn scope(&self) -> Result<()> {
         let store = self.store();
@@ -142,11 +159,7 @@ impl Network {
         if method == "roomLeave" {
             let present = tree.try_exists()?;
             if present {
-                ensure!(
-                    git(&tree, &["symbolic-ref", "-q", "HEAD"])
-                        .is_ok_and(|head| head == format!("refs/heads/{branch}")),
-                    "room {id} has a detached or unexpected HEAD. Inspect the worktree with 'komnet doctor' and restore {branch} before leaving."
-                );
+                checked_room_head(&tree, &id)?;
             }
             ensure!(
                 self.room_ahead(&id)? == 0,

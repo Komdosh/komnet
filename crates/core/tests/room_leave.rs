@@ -9,6 +9,60 @@ fn send(a: &Agent, body: &str) -> V {
 }
 
 #[test]
+fn detached_room_refuses_send_and_answer() {
+    isolated(|dir| check_room_writes(dir, &["switch", "--detach"]));
+}
+
+#[test]
+fn wrong_branch_refuses_send_and_answer() {
+    isolated(|dir| check_room_writes(dir, &["switch", "-c", "unrelated"]));
+}
+
+fn check_room_writes(dir: &std::path::Path, switch: &[&str]) {
+    let (a, b) = pair(dir);
+    let question = send(&a, "Please reply");
+    b.sync();
+    let tree = b.0.join("networks").join(PROJECT).join("rooms").join(ROOM);
+    let remote = dir.join("remote.git");
+    let head = git(&remote, &["rev-parse", "room/work"]).unwrap();
+    git(&tree, switch).unwrap();
+    assert_eq!(git(&tree, &["rev-parse", "HEAD"]).unwrap(), head);
+    let pending = || b.call("inbox", json!({"preview":true}));
+    assert_eq!(pending()[0]["id"], question);
+    let sent = b.request(
+        "send",
+        json!({"input":{"body":"Hello","mentions":[A]},"includeEvidence":true}),
+    );
+    let answer = json!({"messageId":question,"body":"Done","includeEvidence":true});
+    let replied = b.request("answer", answer.clone());
+    assert!(
+        sent.is_err() && replied.is_err(),
+        "send={sent:?}, answer={replied:?}, pending={:?}",
+        pending()
+    );
+    for result in [sent, replied] {
+        let error = result.unwrap_err().to_string();
+        assert!(
+            error.contains("room/work") && error.contains("HEAD"),
+            "{error}"
+        );
+    }
+    assert_eq!(git(&tree, &["rev-parse", "HEAD"]).unwrap(), head);
+    assert_eq!(git(&tree, &["status", "--porcelain"]).unwrap(), "");
+    assert_eq!(git(&remote, &["rev-parse", "room/work"]).unwrap(), head);
+    assert_eq!(pending()[0]["id"], question);
+    git(&tree, &["switch", "room/work"]).unwrap();
+    let reply = b.call("answer", answer);
+    assert_eq!(reply["evidence"]["publication"], "pushed");
+    assert_eq!(pending(), json!([]));
+    a.sync();
+    assert_eq!(
+        a.call("inbox", json!({"preview":true}))[0]["id"],
+        reply["header"]["id"]
+    );
+}
+
+#[test]
 fn missing_worktree_keeps_the_named_outbox_visible_and_sync_restores_it() {
     isolated(|dir| {
         let (a, b) = pair(dir);
