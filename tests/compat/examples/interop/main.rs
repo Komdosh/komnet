@@ -233,7 +233,37 @@ fn field<'a>(v: &'a V, name: &str) -> Result<&'a str> {
         .as_str()
         .with_context(|| format!("missing {name}: {v}"))
 }
-fn direct(a: &Client, b: &Client) -> Result<()> {
+fn check_send(
+    fixture: &Reference,
+    name: &str,
+    actual: &V,
+    candidate: bool,
+    recipient: &str,
+) -> Result<()> {
+    if !candidate {
+        return fixture.check(name, actual);
+    }
+    let id = field(actual, "id")?;
+    let mut legacy = actual.clone();
+    let fields = legacy.as_object_mut().context("missing send result")?;
+    let evidence = json!({
+        "publication": fields.remove("publication"),
+        "forecast": fields.remove("forecast"),
+        "trace": fields.remove("trace"),
+    });
+    let expected = json!({
+        "publication": "pushed",
+        "forecast": [{"agent":recipient,"outlook":"reaches","reason":"follows #safety"}],
+        "trace": format!("komnet trace {id}"),
+    });
+    ensure!(
+        evidence == expected,
+        "candidate mismatch for {name}\nexpected {expected}\nobserved {evidence}"
+    );
+    fixture.check(name, &legacy)
+}
+
+fn direct(a: &Client, b: &Client, candidate: &Path) -> Result<()> {
     let mut fixture = Reference::load();
     let head = a.remote(&["rev-parse", "room/safety"])?;
     let q = a.json(&["ask", "safety", "What question?", "--mention", "bob"])?;
@@ -242,7 +272,7 @@ fn direct(a: &Client, b: &Client) -> Result<()> {
     fixture.bind("$question", &q["id"])?;
     fixture.bind("$sent", &q["ts"])?;
     fixture.bind("$seen", &json!(head.trim()))?;
-    fixture.check("ask", &q)?;
+    check_send(&fixture, "ask", &q, a.bin == candidate, "bob")?;
     b.sync()?;
     let inbox = b.json(&["inbox"])?;
     let item = &inbox["items"][0];
@@ -265,7 +295,7 @@ fn direct(a: &Client, b: &Client) -> Result<()> {
     ensure!(reply["id"] != q["id"], "question ID reused");
     fixture.bind("$reply", &reply["id"])?;
     fixture.bind("$answered", &reply["ts"])?;
-    fixture.check("answer", &reply)?;
+    check_send(&fixture, "answer", &reply, b.bin == candidate, "alice")?;
     let receipts = b.json(&["receipts", "safety"])?;
     fixture.bind("$viewed", &receipts[0]["updatedAt"])?;
     fixture.check("receipt", &receipts[0])?;
@@ -327,7 +357,7 @@ fn main() -> Result<()> {
         selected += 1;
         println!("Starting {name}");
         let Pair { a, b, _root } = Pair::new(left, right)?;
-        direct(&a, &b).with_context(|| format!("direct {name}"))?;
+        direct(&a, &b, &candidate).with_context(|| format!("direct {name}"))?;
         println!("{name} CLI, disk, Git and exact receipts passed");
         let human = a.json(&[
             "ask",
@@ -353,7 +383,7 @@ fn main() -> Result<()> {
                 .any(|m| m["authorKind"] == "human" && m["inReplyTo"] == id),
             "missing attributed relay"
         );
-        streams::exchange(&a, &a.switch(right))?;
+        streams::exchange(&a, &a.switch(right), right == &candidate)?;
         println!("{name} IPC, MCP and pseudo-terminal passed");
         recovery::race(&a, &b)?;
         println!("{name} concurrent pushes passed");

@@ -7,7 +7,14 @@ fn offline_demo_isolated_from_existing_config_and_transport() {
     let before = t.git(&t.remote, &["for-each-ref"]);
     let mut cli = t.command("untouched");
     #[cfg(unix)]
-    cli.env("PATH", "/nonexistent");
+    {
+        // Keep the runner's supported Git even when the editor has no shell PATH.
+        let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+            .map(|dir| dir.join("git"))
+            .find(|bin| bin.is_file())
+            .unwrap();
+        cli.env("KOMNET_GIT", git).env("PATH", "/nonexistent");
+    }
     let command = cli
         .env("KOMNET_AGENT", "missing")
         .env("GIT_DIR", &t.remote)

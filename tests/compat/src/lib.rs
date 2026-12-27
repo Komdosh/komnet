@@ -11,6 +11,39 @@ impl Reference {
         Self(serde_json::from_str(include_str!("../fixtures/v2.json")).expect("v2 fixture"))
     }
 
+    /// Keep the pinned frames intact except for the approved discovery additions.
+    pub fn candidate_mcp() -> Self {
+        let mut reference = Self::load();
+        reference.0["initialize"]["result"]["instructions"] =
+            include_str!("../../../crates/mcp/src/instructions.txt").into();
+        let schema: Value =
+            serde_json::from_str(include_str!("../../../crates/mcp/src/tools.json"))
+                .expect("candidate MCP schema");
+        let tools = &mut reference.0["tools/list"]["result"]["tools"];
+        for (index, selector, view) in [
+            (0, "scope", "waiting"),
+            (5, "view", "who"),
+            (6, "view", "stats"),
+        ] {
+            let tool = &mut tools[index];
+            let current = &schema["tools"][index];
+            tool["description"] = current["description"].clone();
+            let props = &mut tool["inputSchema"]["properties"];
+            let added = &current["inputSchema"]["properties"];
+            props[selector]["enum"]
+                .as_array_mut()
+                .unwrap()
+                .push(view.into());
+            match view {
+                "waiting" => props["limit"]["description"] = added["limit"]["description"].clone(),
+                "who" => props["query"] = added["query"].clone(),
+                "stats" => props["since"] = added["since"].clone(),
+                _ => unreachable!(),
+            }
+        }
+        reference
+    }
+
     pub fn bind(&mut self, token: &str, value: &Value) -> Result<()> {
         ensure!(
             token.starts_with('$')
@@ -101,6 +134,17 @@ mod tests {
         let mut changed = reply;
         changed["ok"] = json!(false);
         assert!(r.check("ping", &changed).is_err());
+    }
+    #[test]
+    fn discovery_keeps_old_tools_strict_and_requires_new_views() {
+        let old = Reference::load();
+        let new = Reference::candidate_mcp();
+        let frame = &new.0["tools/list"];
+        assert!(old.check("tools/list", frame).is_err());
+        assert!(new.check("tools/list", &old.0["tools/list"]).is_err());
+        let mut changed = frame.clone();
+        changed["result"]["tools"][0]["inputSchema"]["properties"]["limit"]["maximum"] = json!(999);
+        assert!(new.check("tools/list", &changed).is_err());
     }
     #[test]
     fn id_is_consistent_across_git_and_cli() {

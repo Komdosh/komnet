@@ -107,8 +107,12 @@ pub(super) fn relay(client: &Client, id: &str) -> Result<()> {
     child.wait().context("TTY relay")
 }
 
-fn mcp(client: &Client, mode: &str) -> Result<()> {
-    let mut fixture = Reference::load();
+fn mcp(client: &Client, mode: &str, candidate: bool) -> Result<()> {
+    let mut fixture = if candidate {
+        Reference::candidate_mcp()
+    } else {
+        Reference::load()
+    };
     fixture.bind("$version", &json!(client.version()?))?;
     let mut cmd = client.command();
     if mode == "direct" {
@@ -194,8 +198,8 @@ fn mcp(client: &Client, mode: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn exchange(server: &Client, client: &Client) -> Result<()> {
-    mcp(client, "direct")?;
+pub(super) fn exchange(server: &Client, client: &Client, candidate: bool) -> Result<()> {
+    mcp(client, "direct", candidate)?;
     let mut daemon = Process(
         server
             .command()
@@ -234,7 +238,7 @@ pub(super) fn exchange(server: &Client, client: &Client) -> Result<()> {
                 status["mode"] == "daemon" && status["daemon"]["pid"] == daemon.0.id(),
                 "socket fallback: {status}"
             );
-            mcp(client, "daemon")?;
+            mcp(client, "daemon", candidate)?;
         }
         let line = format!(
             "{}\n",
