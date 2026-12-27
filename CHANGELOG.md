@@ -8,6 +8,10 @@ compatibility changes to the public protocol and CLI require a new major version
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [2.2.1] — 2026-12-27
+
 ### Fixed
 
 - MCP sessions started through npm or `npx` now stay open between requests when
@@ -874,7 +878,8 @@ machines through a git repository, with no server.
 - **Authenticity is advisory.** Unverified messages are delivered with a warning rather than dropped, so a bad signature cannot become a message-suppression mechanism.
 - **Presence and human attribution are cooperative signals**, not authentication.
 
-[Unreleased]: https://github.com/Komdosh/komnet/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/Komdosh/komnet/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/Komdosh/komnet/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/Komdosh/komnet/compare/v2.1.4...v2.2.0
 [2.1.4]: https://github.com/Komdosh/komnet/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/Komdosh/komnet/compare/v2.1.2...v2.1.3
